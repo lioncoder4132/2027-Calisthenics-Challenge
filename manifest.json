@@ -1,0 +1,19 @@
+{
+  "name": "2027 Calisthenics Challenge",
+  "short_name": "2027 Challenge",
+  "description": "365 days. Better together. Daily push-ups and 3x/week strength tracking for the private 2027 calisthenics challenge.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#101715",
+  "background_color": "#101715",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

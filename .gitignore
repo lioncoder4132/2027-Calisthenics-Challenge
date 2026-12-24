@@ -1,0 +1,21 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment / secrets (never commit service keys)
+.env
+.env.*
+*.local
+
+# Dependencies / build outputs
+node_modules/
+dist/
+
+# Logs and editor files
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
