@@ -302,6 +302,30 @@ textarea:focus-visible {
   background: var(--amber);
 }
 
+.mode-pill.offline {
+  color: #f4d6aa;
+  border-color: #6b5536;
+  background: var(--amber-bg);
+}
+
+.mode-pill.offline i {
+  background: var(--amber);
+}
+
+.mode-pill.syncing {
+  color: #cfe7f8;
+  border-color: #365f7d;
+  background: var(--blue-bg);
+}
+
+.mode-pill.syncing i {
+  background: var(--blue);
+}
+
+.mode-pill.clickable {
+  cursor: pointer;
+}
+
 .avatar-button,
 .profile-initial {
   border: 0;
@@ -701,6 +725,12 @@ h1 em {
 .tag.danger {
   color: #f6b0b0;
   background: #472525;
+}
+
+.tag.pending {
+  color: #f5d8a8;
+  background: #4a3920;
+  border: 1px solid #6e5630;
 }
 
 /* Exercise Target Cards */

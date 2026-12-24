@@ -98,6 +98,7 @@ export function renderProgressView(state, handlers) {
                 <small>${volText}${l.feel ? ` · Felt ${escapeHtml(l.feel)}` : ""}${l.note ? ` · "${escapeHtml(l.note)}"` : ""}</small>
               </div>
               <div class="history-right">
+                ${l._pendingSync ? `<span class="tag pending">PENDING SYNC</span>` : ""}
                 ${l.is_practice ? `<span class="tag practice">PRACTICE</span>` : ""}
                 ${l.is_deload ? `<span class="tag deload">DELOAD</span>` : ""}
                 <span class="tag ${l.status === "completed" ? "ok" : l.status === "reduced" ? "warn" : l.status === "skipped" ? "danger" : ""}">${escapeHtml(l.status.toUpperCase())}</span>

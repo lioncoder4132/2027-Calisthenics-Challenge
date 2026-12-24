@@ -2,7 +2,7 @@
 
 A private, invite-only, mobile-first web app for a year-long calisthenics challenge (**January 1 – December 31, 2027**). Built with zero-build vanilla HTML, CSS, and modular ES Modules for direct hosting on GitHub Pages, with an optional Supabase backend (PostgreSQL + Auth + Row Level Security).
 
-## What's Included in v1.0 (Phases 1–7)
+## What's Included in v1.0 + Offline PWA (Phases 1–8)
 
 - **Pre-Launch Countdown & Active Day Counter** (`Dec 2026` warm-up with practice logs excluded from 2027 standings → `Day 001/365` through `365/365` → archive).
 - **Accounts & Private Group (Supabase Mode)** — Email/password auth, password recovery, atomic server-side invite code validation, and Admin invite code management.
@@ -10,7 +10,7 @@ A private, invite-only, mobile-first web app for a year-long calisthenics challe
 - **Workout Logging** — Daily push-ups (total reps) and 3×/week strength sessions (pull-ups, parallel-bar dips, plank) with configurable `1–5` sets, customizable 3 strength days + flex-swap, 7-day backfill/edit, effort feel (`easy`, `comfortable`, `hard`, `pain`), and private notes.
 - **Decoupled Progression Engine** — Suggest-and-confirm prompts after 2 consecutive successful weeks per exercise (`Accept`, `Maintain`, `Ease back`), sensible caps, pain protection, immutable `target_history`, and optional 4th-week deloads (~75% targets).
 - **Fair Leaderboards, Group Milestones & Achievements** — Consistency % and Verified Improvement % as primary tabs, Streaks (with up to 2 recovery days/week preserving streaks), Total Volume, group milestones, and 7 unlockable badges.
-- **Inline SVG Charts & Basic PWA** — Last-30-day activity chart, per-exercise progression line chart, and `manifest.json` + icon for phone Add-to-Home-Screen.
+- **Inline SVG Charts & Full Offline PWA (Phase 8)** — Last-30-day activity chart, per-exercise progression line chart, `manifest.json` + icon for Add-to-Home-Screen, Service Worker (`sw.js`) app-shell caching, offline workout logging queue with deduplication, automatic reconnect sync, and multi-device last-write-wins conflict handling.
 
 ## Run Locally
 
@@ -55,7 +55,6 @@ node --test tests/*.test.mjs
 1. Publish frontend: [docs/GITHUB_PAGES_SETUP.md](docs/GITHUB_PAGES_SETUP.md)
 2. Connect Supabase backend: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md)
 
-## Roadmap After v1.0
+## Roadmap After Phase 8
 
-- **Phase 8**: Full Service Worker offline caching and background sync queue.
 - **Phase 9**: Multi-participant beta test & January 1, 2027 launch.

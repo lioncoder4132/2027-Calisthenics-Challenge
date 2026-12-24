@@ -39,6 +39,18 @@ export function renderHomeView(state, handlers) {
     counterValue = `365<span>/365</span>`;
   }
 
+  const offlineBanner =
+    state.mode === "supabase" && (!state.isOnline || state.pendingSyncCount > 0)
+      ? `
+      <div class="banner warn">
+        <div>
+          <strong>${!state.isOnline ? "Offline mode — cached data shown" : `${state.pendingSyncCount} offline ${state.pendingSyncCount === 1 ? "change" : "changes"} waiting to sync`}</strong>
+          <span>${!state.isOnline ? "You can still log or edit workouts. Everything saves locally and syncs automatically when you reconnect." : "You're back online. Sync now to update your group leaderboard."}</span>
+        </div>
+        ${state.isOnline ? `<button type="button" class="primary-button btn-sm" id="home-sync-now">Sync now</button>` : `<span class="tag warn">OFFLINE</span>`}
+      </div>`
+      : "";
+
   const prelaunchBanner =
     phase.phase === "prelaunch"
       ? `
@@ -154,6 +166,7 @@ export function renderHomeView(state, handlers) {
       </div>
     </div>
 
+    ${offlineBanner}
     ${prelaunchBanner}
     ${deloadBanner}
     ${suggestionsHtml}
@@ -237,6 +250,7 @@ export function renderHomeView(state, handlers) {
     </footer>
   `;
 
+  container.querySelector("#home-sync-now")?.addEventListener("click", handlers.syncNow);
   container.querySelector("#home-edit-targets")?.addEventListener("click", handlers.openTargetsModal);
   container.querySelector("#home-edit-targets-link")?.addEventListener("click", handlers.openTargetsModal);
 

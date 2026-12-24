@@ -310,6 +310,19 @@ export async function createSupabaseAdapter() {
       return data || [];
     },
 
+    async getWorkoutLogByDateAndExercise(logDate, exerciseKey) {
+      const user = await requireUser();
+      const { data, error } = await client
+        .from("workout_logs")
+        .select("*")
+        .eq("user_id", user.id)
+        .eq("log_date", logDate)
+        .eq("exercise_key", exerciseKey)
+        .maybeSingle();
+      if (error) throw error;
+      return data || null;
+    },
+
     async upsertWorkoutLog(entry) {
       const user = await requireUser();
       const setValues = Array.isArray(entry.set_values)

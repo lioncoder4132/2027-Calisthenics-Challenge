@@ -6,6 +6,9 @@ const listeners = new Set();
 
 export const state = {
   mode: "demo",
+  isOnline: typeof navigator !== "undefined" ? navigator.onLine !== false : true,
+  pendingSyncCount: 0,
+  isSyncing: false,
   loading: true,
   error: null,
   todayStr: toLocalDateString(),

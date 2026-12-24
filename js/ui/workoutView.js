@@ -81,6 +81,11 @@ export function renderWorkoutView(state, handlers) {
 
   const noticesHtml = `
     ${
+      state.mode === "supabase" && (!state.isOnline || state.pendingSyncCount > 0)
+        ? `<div class="banner warn"><div><strong>${!state.isOnline ? "Offline logging enabled" : `${state.pendingSyncCount} ${state.pendingSyncCount === 1 ? "entry" : "entries"} pending sync`}</strong><span>${!state.isOnline ? "Entries save locally on this device and sync automatically when internet returns." : "Tap Sync now to push your queued offline entries to Supabase."}</span></div>${state.isOnline ? `<button type="button" class="primary-button btn-sm" id="workout-sync-now">Sync now</button>` : `<span class="tag warn">OFFLINE</span>`}</div>`
+        : ""
+    }
+    ${
       practiceMode
         ? `<div class="banner info"><div><strong>Practice log (${formatShortDate(selectedDate)})</strong><span>Pre-launch entries let you test logging and form now — they stay separate and won't affect 2027 official standings.</span></div><span class="tag practice">PRACTICE</span></div>`
         : ""
@@ -150,7 +155,7 @@ export function renderWorkoutView(state, handlers) {
               </div>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              ${existing ? `<span class="tag ok">SAVED</span>` : `<span class="tag">NOT LOGGED</span>`}
+              ${existing ? (existing._pendingSync ? `<span class="tag pending">PENDING SYNC</span>` : `<span class="tag ok">SAVED</span>`) : `<span class="tag">NOT LOGGED</span>`}
               <button type="button" class="secondary-button btn-sm" data-quick-hit="${ex.key}">${ex.isDaily ? "Hit target" : "Hit all sets"}</button>
             </div>
           </div>
@@ -235,6 +240,7 @@ export function renderWorkoutView(state, handlers) {
     </footer>
   `;
 
+  container.querySelector("#workout-sync-now")?.addEventListener("click", handlers.syncNow);
   container.querySelectorAll("[data-log-date]").forEach((btn) => {
     btn.addEventListener("click", () => handlers.selectWorkoutDate(btn.dataset.logDate));
   });

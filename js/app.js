@@ -56,12 +56,26 @@ function navigate(page, { pushHash = true } = {}) {
 function updateChrome() {
   const pill = document.getElementById("mode-pill");
   if (pill) {
-    if (state.mode === "supabase") {
-      pill.className = "mode-pill live";
-      pill.innerHTML = `<i></i> LIVE SYNC`;
-    } else {
+    const pending = Number(state.pendingSyncCount) || 0;
+    pill.removeAttribute("title");
+    if (state.mode === "demo") {
       pill.className = "mode-pill demo";
       pill.innerHTML = `<i></i> DEMO MODE`;
+    } else if (!state.isOnline) {
+      pill.className = "mode-pill offline";
+      pill.innerHTML = pending > 0
+        ? `<i></i> OFFLINE · ${pending} PENDING`
+        : `<i></i> OFFLINE`;
+    } else if (state.isSyncing) {
+      pill.className = "mode-pill syncing";
+      pill.innerHTML = `<i></i> SYNCING...`;
+    } else if (pending > 0) {
+      pill.className = "mode-pill offline clickable";
+      pill.innerHTML = `<i></i> SYNC (${pending})`;
+      pill.setAttribute("title", "Click to sync pending offline changes now");
+    } else {
+      pill.className = "mode-pill live";
+      pill.innerHTML = `<i></i> LIVE SYNC`;
     }
   }
   const avatar = document.getElementById("top-avatar");
@@ -71,6 +85,41 @@ function updateChrome() {
   const groupNote = document.getElementById("sidebar-group-note");
   if (groupNote && state.group) {
     groupNote.textContent = state.group.name;
+  }
+}
+
+async function syncNow({ silentIfEmpty = true } = {}) {
+  if (!repo || typeof repo.syncPendingQueue !== "function") return;
+  if (!state.isOnline) {
+    if (!silentIfEmpty) toast("You're still offline — changes stay queued safely.", "error");
+    return;
+  }
+  const before = repo.getPendingSyncCount ? repo.getPendingSyncCount() : 0;
+  if (before === 0) {
+    if (!silentIfEmpty) toast("Everything is already synced!");
+    return;
+  }
+
+  setState({ isSyncing: true });
+  updateChrome();
+  try {
+    const res = await repo.syncPendingQueue();
+    setState({ isSyncing: false, pendingSyncCount: res.remaining });
+    if (res.conflicts && res.conflicts.length > 0) {
+      const serverWins = res.conflicts.filter((c) => c.winner === "server").length;
+      toast(
+        serverWins > 0
+          ? `Synced ${res.synced} item(s). ${serverWins} newer edit from another device was kept.`
+          : `Synced ${res.synced} item(s) with latest offline edits.`
+      );
+    } else if (res.synced > 0) {
+      toast(`Synced ${res.synced} offline ${res.synced === 1 ? "change" : "changes"}!`);
+    }
+    await loadAppData();
+  } catch (err) {
+    setState({ isSyncing: false, pendingSyncCount: repo.getPendingSyncCount ? repo.getPendingSyncCount() : 0 });
+    updateChrome();
+    toast(err.message || "Could not finish syncing.", "error");
   }
 }
 
@@ -121,6 +170,7 @@ function askConfirm(title, body, onOk) {
 function buildHandlers() {
   return {
     openTargetsModal,
+    syncNow: () => syncNow({ silentIfEmpty: false }),
     openOnboardingWizard() {
       openOnboardingWizard(state);
       renderOnboardingScreen(repo, state, { onComplete: loadAppData });
@@ -151,9 +201,13 @@ function buildHandlers() {
     },
     async saveWorkoutLog(entry) {
       try {
-        await repo.upsertWorkoutLog(entry);
+        const saved = await repo.upsertWorkoutLog(entry);
         clearWorkoutDraft(entry.log_date, entry.exercise_key);
-        toast(entry.is_practice ? "Practice entry saved." : "Workout saved!");
+        if (saved?._queuedOffline) {
+          toast("Saved offline — will sync automatically when reconnected.");
+        } else {
+          toast(entry.is_practice ? "Practice entry saved." : "Workout saved!");
+        }
         await loadAppData();
       } catch (err) {
         toast(err.message || "Could not save workout.", "error");
@@ -163,9 +217,9 @@ function buildHandlers() {
     deleteWorkoutLog(logId, dateStr, exKey) {
       askConfirm("Remove workout entry?", "This deletes only this exercise entry for that date.", async () => {
         try {
-          await repo.deleteWorkoutLog(logId);
+          const res = await repo.deleteWorkoutLog(logId, { log_date: dateStr, exercise_key: exKey });
           clearWorkoutDraft(dateStr, exKey);
-          toast("Entry removed.");
+          toast(res?._queuedOffline ? "Removal queued offline." : "Entry removed.");
           await loadAppData();
         } catch (err) {
           toast(err.message || "Could not remove entry.", "error");
@@ -190,8 +244,8 @@ function buildHandlers() {
     },
     async saveProfile(patch) {
       try {
-        await repo.updateProfile(patch);
-        toast("Profile updated.");
+        const res = await repo.updateProfile(patch);
+        toast(res?._queuedOffline ? "Saved offline — will sync when reconnected." : "Profile updated.");
         await loadAppData();
       } catch (err) {
         toast(err.message || "Could not save profile.", "error");
@@ -358,6 +412,10 @@ async function loadAppData() {
       }
     }
 
+    const pendingSyncCount = typeof repo.getPendingSyncCount === "function"
+      ? repo.getPendingSyncCount()
+      : 0;
+
     setState({
       loading: false,
       todayStr,
@@ -371,7 +429,8 @@ async function loadAppData() {
       groupSummary,
       achievements,
       inviteCodes,
-      userStats
+      userStats,
+      pendingSyncCount
     });
 
     updateChrome();
@@ -431,6 +490,30 @@ function bindGlobalListeners() {
   });
 
   document.getElementById("top-avatar")?.addEventListener("click", () => navigate("profile"));
+  document.getElementById("mode-pill")?.addEventListener("click", () => {
+    if (state.mode === "supabase" && state.isOnline && state.pendingSyncCount > 0) {
+      syncNow({ silentIfEmpty: false });
+    }
+  });
+
+  window.addEventListener("offline", () => {
+    setState({ isOnline: false });
+    updateChrome();
+    renderActivePage();
+    toast("You're offline — workouts will save locally and sync later.", "error");
+  });
+
+  window.addEventListener("online", async () => {
+    setState({ isOnline: true });
+    updateChrome();
+    if (repo && typeof repo.getPendingSyncCount === "function" && repo.getPendingSyncCount() > 0) {
+      toast("Back online — syncing pending changes...");
+      await syncNow({ silentIfEmpty: true });
+    } else {
+      toast("Back online!");
+      if (state.sessionUser) await loadAppData();
+    }
+  });
 
   window.addEventListener("hashchange", () => {
     const page = parseHashPage();
@@ -499,6 +582,12 @@ async function init() {
   state.activePage = initialPage;
   navigate(initialPage, { pushHash: false });
 
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch((err) => {
+      console.warn("Service worker registration skipped:", err);
+    });
+  }
+
   repo = await getRepository();
   repo.onAuthStateChange((event) => {
     if (event === "PASSWORD_RECOVERY") {
@@ -508,6 +597,9 @@ async function init() {
   });
 
   await bootstrapSession();
+  if (state.isOnline && typeof repo.getPendingSyncCount === "function" && repo.getPendingSyncCount() > 0) {
+    await syncNow({ silentIfEmpty: true });
+  }
 }
 
 init().catch((err) => {
