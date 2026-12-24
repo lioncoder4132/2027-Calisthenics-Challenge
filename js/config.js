@@ -10,8 +10,8 @@
 // is enabled on all tables (supabase/migrations/002_rls.sql).
 // NEVER paste a service_role key or secret key ("sb_secret_...") into this file!
 
-export const SUPABASE_URL = "";
-export const SUPABASE_PUBLISHABLE_KEY = "";
+export const SUPABASE_URL = "https://erxdhndfapzprvlmprtx.supabase.co";
+export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_hMu9WknsIi5sP0fXoYfj3Q_zw4U9PPA";
 
 export {
   CHALLENGE_END,
