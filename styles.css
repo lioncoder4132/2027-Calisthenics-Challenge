@@ -240,7 +240,9 @@ textarea:focus-visible {
 }
 
 .topbar {
-  height: 72px;
+  min-height: calc(72px + env(safe-area-inset-top));
+  height: auto;
+  padding-top: env(safe-area-inset-top);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -1578,7 +1580,7 @@ h1 em {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   overflow-y: auto;
 }
 
@@ -1677,7 +1679,7 @@ h1 em {
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 18px;
+  padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
 .modal-backdrop.open {
@@ -1875,10 +1877,12 @@ footer {
     width: 100%;
     max-width: 100%;
     margin-left: 0;
-    padding: 0 14px 96px;
+    padding: 0 max(14px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   }
   .topbar {
-    height: 60px;
+    min-height: calc(60px + env(safe-area-inset-top));
+    height: auto;
+    padding-top: env(safe-area-inset-top);
     gap: 8px;
   }
   .mobile-brand {
