@@ -39,6 +39,8 @@
 html {
   background: var(--bg);
   color: var(--text);
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -49,6 +51,8 @@ body {
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 button, input, select, textarea {
@@ -79,6 +83,9 @@ textarea:focus-visible {
 .app-shell {
   min-height: 100vh;
   display: flex;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: clip;
 }
 
 .sidebar {
@@ -228,6 +235,7 @@ textarea:focus-visible {
   width: calc(100% - 256px);
   margin-left: 256px;
   max-width: 1400px;
+  min-width: 0;
   padding: 0 42px 38px;
 }
 
@@ -496,6 +504,11 @@ h1 em {
   flex-wrap: wrap;
 }
 
+.banner > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .banner strong {
   display: block;
   margin-bottom: 2px;
@@ -543,6 +556,11 @@ h1 em {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+}
+
+.suggestion-card > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .suggestion-card h3 {
@@ -656,6 +674,7 @@ h1 em {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
 }
 
 .section-heading {
@@ -679,6 +698,7 @@ h1 em {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
+  min-width: 0;
 }
 
 .panel-heading {
@@ -748,6 +768,7 @@ h1 em {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   transition: border-color 0.15s;
 }
 
@@ -803,7 +824,7 @@ h1 em {
 
 .bottom-grid {
   display: grid;
-  grid-template-columns: 1.25fr 0.9fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
   gap: 16px;
   margin-top: 18px;
 }
@@ -811,7 +832,7 @@ h1 em {
 /* Week Strip */
 .week-strip {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -821,6 +842,7 @@ h1 em {
   border-radius: 10px;
   padding: 10px 4px;
   text-align: center;
+  min-width: 0;
 }
 
 .week-day strong {
@@ -905,7 +927,7 @@ h1 em {
 
 .kpi-mini-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   padding: 14px 0;
   border-top: 1px solid var(--line);
@@ -928,7 +950,7 @@ h1 em {
    ---------------------------------------------------------------------------- */
 .date-strip {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 18px;
 }
@@ -940,6 +962,7 @@ h1 em {
   padding: 10px 6px;
   text-align: center;
   color: var(--text-soft);
+  min-width: 0;
   transition: border-color 0.15s, background 0.15s;
 }
 
@@ -989,6 +1012,7 @@ h1 em {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
+  min-width: 0;
 }
 
 .logger-card.saved {
@@ -1073,7 +1097,9 @@ h1 em {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 108px;
+  flex: 1 1 116px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .set-box label {
@@ -1144,6 +1170,7 @@ h1 em {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 18px;
+  min-width: 0;
 }
 
 .kpi-card span {
@@ -1166,7 +1193,7 @@ h1 em {
 
 .chart-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 18px;
 }
@@ -1206,6 +1233,8 @@ h1 em {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .history-meta strong {
@@ -1221,6 +1250,7 @@ h1 em {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* ----------------------------------------------------------------------------
@@ -1256,7 +1286,7 @@ h1 em {
 
 .rank-row {
   display: grid;
-  grid-template-columns: 38px 1fr auto;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
   padding: 13px 16px;
@@ -1280,11 +1310,17 @@ h1 em {
   color: var(--green);
 }
 
+.rank-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .rank-name strong {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 15px;
+  flex-wrap: wrap;
 }
 
 .rank-name small {
@@ -1336,7 +1372,7 @@ h1 em {
 
 .badge-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1383,7 +1419,7 @@ h1 em {
    ---------------------------------------------------------------------------- */
 .profile-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -1423,7 +1459,7 @@ h1 em {
 
 .day-picker {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
   margin-top: 6px;
 }
@@ -1436,6 +1472,7 @@ h1 em {
   padding: 9px 4px;
   font-size: 12px;
   font-weight: 700;
+  min-width: 0;
 }
 
 .day-pick-btn.active {
@@ -1519,11 +1556,12 @@ h1 em {
   font-weight: 700;
   color: var(--mint);
   font-size: 14px;
+  word-break: break-all;
 }
 
 .inline-form {
   display: grid;
-  grid-template-columns: 1.2fr 1.2fr 0.7fr auto;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.7fr) auto;
   gap: 8px;
   margin-top: 12px;
 }
@@ -1693,7 +1731,7 @@ h1 em {
 
 .modal-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -1835,24 +1873,42 @@ footer {
   .sidebar { display: none; }
   .main-content {
     width: 100%;
+    max-width: 100%;
     margin-left: 0;
-    padding: 0 16px 96px;
+    padding: 0 14px 96px;
   }
-  .topbar { height: 60px; }
+  .topbar {
+    height: 60px;
+    gap: 8px;
+  }
   .mobile-brand {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font: 800 12px "Manrope", sans-serif;
+    gap: 7px;
+    font: 800 11px "Manrope", sans-serif;
     letter-spacing: 0.06em;
+    min-width: 0;
   }
   .mobile-brand .brand-mark {
     width: 31px;
     height: 31px;
     font-size: 14px;
   }
+  .topbar-right {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .mode-pill {
+    font-size: 10px;
+    padding: 5px 8px;
+    white-space: nowrap;
+  }
   .breadcrumb { display: none; }
   .page { padding-top: 22px; }
+  .panel,
+  .logger-card {
+    padding: 15px;
+  }
   .welcome-row,
   .page-title-row {
     flex-direction: column;
@@ -1864,30 +1920,69 @@ footer {
     padding: 22px 20px;
     min-height: 200px;
   }
+  .hero-copy h2 {
+    font-size: 26px;
+  }
   .hero-art {
     right: -60px;
     opacity: 0.3;
   }
   .bottom-grid,
-  .profile-layout {
-    grid-template-columns: 1fr;
+  .profile-layout,
+  .chart-grid,
+  .inline-form,
+  .modal-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .inline-form {
-    grid-template-columns: 1fr;
+  /* Prevent iOS Safari auto-zoom on input focus */
+  .text-input,
+  .select-input,
+  .modal-fields input,
+  .modal-fields select,
+  .logger-note-input,
+  .stepper input {
+    font-size: 16px;
+  }
+  .auth-card,
+  .onboarding-card {
+    padding: 20px 16px;
+  }
+  .week-strip {
+    gap: 4px;
+  }
+  .week-day {
+    padding: 8px 2px;
   }
   .date-strip {
-    gap: 5px;
+    gap: 4px;
   }
   .date-chip {
-    padding: 8px 2px;
+    padding: 7px 2px;
+    min-width: 0;
+  }
+  .date-chip strong {
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
   }
   .date-chip span {
     font-size: 12px;
   }
+  .day-picker {
+    gap: 4px;
+  }
+  .day-pick-btn {
+    padding: 8px 2px;
+    font-size: 11px;
+    min-width: 0;
+  }
+  .rank-row {
+    gap: 10px;
+    padding: 11px 12px;
+  }
   .mobile-nav {
     position: fixed;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     bottom: 0;
     left: 0;
     right: 0;
@@ -1908,6 +2003,7 @@ footer {
     font-size: 11px;
     font-weight: 600;
     padding: 5px 2px;
+    min-width: 0;
   }
   .mobile-nav-item span {
     font-size: 17px;
@@ -1919,20 +2015,40 @@ footer {
   .toast {
     bottom: 78px;
   }
-  .modal-fields {
-    grid-template-columns: 1fr;
+}
+
+@media (max-width: 540px) {
+  /* Hide verbose labels so 7-day strip never overflows narrow phones */
+  .week-day small {
+    display: none;
+  }
+  .week-day strong {
+    font-size: 10.5px;
+  }
+  .week-day .day-dot {
+    margin-top: 6px;
   }
 }
 
 @media (max-width: 420px) {
   .exercise-grid,
   .kpi-grid-4 {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
-  .week-strip {
-    gap: 4px;
+  .exercise-card,
+  .kpi-card {
+    padding: 13px;
   }
-  .week-day small {
-    font-size: 10px;
+  .exercise-value,
+  .kpi-card strong {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 340px) {
+  .exercise-grid,
+  .kpi-grid-4 {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
