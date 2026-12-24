@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b19">
+  <meta name="description" content="2027 Calisthenics Challenge — 365 days. Better together.">
+  <title>2027 Calisthenics Challenge</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Challenge home">
+        <span class="brand-mark">27</span>
+        <span class="brand-copy"><strong>2027</strong><small>CALISTHENICS CHALLENGE</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">▦</span> Dashboard</button>
+        <button class="nav-item" data-page="leaderboard"><span class="nav-icon">♜</span> Leaderboard <span class="soon">SOON</span></button>
+        <button class="nav-item" data-page="progress"><span class="nav-icon">⌁</span> Progress <span class="soon">SOON</span></button>
+        <button class="nav-item" data-page="profile"><span class="nav-icon">◉</span> Profile</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="private-note"><span class="lock">▣</span><div><strong>Private group</strong><small>Invite-only challenge</small></div></div>
+        <div class="version">PHASE 1 · FOUNDATION BUILD</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark">27</span><strong>2027 CHALLENGE</strong></div>
+        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="breadcrumb-current">Dashboard</strong></div>
+        <div class="topbar-right">
+          <span class="demo-pill"><i></i> DEMO MODE</span>
+          <button class="avatar-button" id="top-avatar" aria-label="Open profile">B</button>
+        </div>
+      </header>
+
+      <section class="page active" id="page-dashboard">
+        <div class="welcome-row">
+          <div>
+            <div class="eyebrow">THURSDAY, JANUARY 1, 2027 <span class="live-dot"></span></div>
+            <h1>Let's build <em>consistency.</em></h1>
+            <p class="subheading">A year of showing up, getting stronger, and doing it together.</p>
+          </div>
+          <div class="day-counter"><span>CHALLENGE DAY</span><strong>01<span>/365</span></strong></div>
+        </div>
+
+        <div class="hero-card">
+          <div class="hero-copy">
+            <span class="hero-kicker">YOUR 2027 STARTS HERE</span>
+            <h2>Small steps.<br><span>Real progress.</span></h2>
+            <p>Build strength at your own pace. Track your effort. Celebrate the wins.</p>
+            <button class="primary-button" id="edit-targets-hero">Set up your targets <span>↗</span></button>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+            <div class="art-number">27</div>
+            <div class="art-caption">SHOW UP<br>GET STRONGER</div>
+            <div class="art-dot dot-one"></div><div class="art-dot dot-two"></div>
+          </div>
+        </div>
+
+        <div class="section-heading">
+          <div><h2>Your starting targets</h2><p>Individual goals, built around your baseline.</p></div>
+          <button class="text-button" id="edit-targets">Edit targets <span>→</span></button>
+        </div>
+
+        <div class="exercise-grid" id="target-cards">
+          <article class="exercise-card">
+            <div class="exercise-top"><span class="exercise-icon push">↗</span><span class="frequency daily">DAILY</span></div>
+            <div class="exercise-name">Push-ups</div><div class="exercise-value">5 <small>reps</small></div><div class="exercise-note">Daily target</div>
+          </article>
+          <article class="exercise-card">
+            <div class="exercise-top"><span class="exercise-icon pull">↑</span><span class="frequency">3× / WEEK</span></div>
+            <div class="exercise-name">Pull-ups</div><div class="exercise-value">2 <small>reps / set</small></div><div class="exercise-note">Strength session target</div>
+          </article>
+          <article class="exercise-card">
+            <div class="exercise-top"><span class="exercise-icon dips">⌁</span><span class="frequency">3× / WEEK</span></div>
+            <div class="exercise-name">Parallel-bar dips</div><div class="exercise-value">3 <small>reps / set</small></div><div class="exercise-note">Strength session target</div>
+          </article>
+          <article class="exercise-card">
+            <div class="exercise-top"><span class="exercise-icon plank">◷</span><span class="frequency">3× / WEEK</span></div>
+            <div class="exercise-name">Plank</div><div class="exercise-value">30 <small>seconds</small></div><div class="exercise-note">Strength session target</div>
+          </article>
+        </div>
+
+        <div class="bottom-grid">
+          <section class="panel schedule-panel">
+            <div class="panel-heading"><div><h3>Weekly rhythm</h3><p>A sustainable starting structure</p></div><span class="panel-tag">WEEK 01</span></div>
+            <div class="week-strip" id="week-strip"></div>
+            <div class="schedule-legend"><span><i class="legend-strength"></i> Strength session</span><span><i class="legend-recovery"></i> Recovery / optional activity</span></div>
+          </section>
+          <section class="panel profile-panel">
+            <div class="panel-heading"><div><h3>Challenge profile</h3><p>Your participant overview</p></div><span class="profile-initial" id="profile-initial">B</span></div>
+            <div class="profile-summary"><div class="profile-avatar" id="profile-avatar">B</div><div><strong id="profile-name">Benaiah</strong><small>Participant · Demo profile</small></div></div>
+            <div class="profile-stats"><div><strong>01</strong><small>Day joined</small></div><div><strong>04</strong><small>Exercises</small></div><div><strong>365</strong><small>Day challenge</small></div></div>
+            <button class="secondary-button full" id="view-profile">View profile <span>→</span></button>
+          </section>
+        </div>
+        <footer>2027 CALISTHENICS CHALLENGE <span>365 DAYS. BETTER TOGETHER.</span></footer>
+      </section>
+
+      <section class="page" id="page-profile">
+        <div class="page-title-row"><div><div class="eyebrow">YOUR ACCOUNT</div><h1>Participant <em>profile.</em></h1><p class="subheading">Manage your display name and individual starting targets.</p></div></div>
+        <div class="profile-layout">
+          <section class="panel profile-edit-panel">
+            <div class="panel-heading"><div><h3>Profile details</h3><p>Demo profile stored in this browser</p></div><span class="panel-tag">LOCAL</span></div>
+            <label class="field-label" for="display-name">Display name</label>
+            <input id="display-name" class="text-input" maxlength="32" placeholder="Your name">
+            <div class="field-help">This is how your name will appear to other participants once group accounts are connected.</div>
+            <button class="primary-button" id="save-profile">Save profile <span>→</span></button>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><h3>Challenge setup</h3><p>Your individual baseline targets</p></div></div>
+            <div class="target-list" id="profile-target-list"></div>
+            <button class="secondary-button full" id="edit-targets-profile">Edit exercise targets <span>→</span></button>
+          </section>
+        </div>
+        <footer>2027 CALISTHENICS CHALLENGE <span>YOUR PACE. YOUR PROGRESS.</span></footer>
+      </section>
+
+      <section class="page" id="page-leaderboard">
+        <div class="page-title-row"><div><div class="eyebrow">THE GROUP</div><h1>Leaderboard <em>coming soon.</em></h1><p class="subheading">Friendly competition, individual improvement, and shared milestones.</p></div></div>
+        <div class="empty-state panel"><div class="empty-icon">♜</div><h2>Better together.</h2><p>Group accounts and shared rankings will arrive when the Supabase backend is connected in Phase 2.</p><span class="panel-tag">PLANNED FOR PHASE 3</span></div>
+        <footer>2027 CALISTHENICS CHALLENGE <span>365 DAYS. BETTER TOGETHER.</span></footer>
+      </section>
+
+      <section class="page" id="page-progress">
+        <div class="page-title-row"><div><div class="eyebrow">YOUR JOURNEY</div><h1>Progress <em>coming soon.</em></h1><p class="subheading">Your training history and personal improvements, all in one place.</p></div></div>
+        <div class="empty-state panel"><div class="empty-icon">⌁</div><h2>Your progress, visualized.</h2><p>Workout logging, personal records, and progress charts will be added in the next phases.</p><span class="panel-tag">PLANNED FOR PHASE 2</span></div>
+        <footer>2027 CALISTHENICS CHALLENGE <span>365 DAYS. BETTER TOGETHER.</span></footer>
+      </section>
+    </main>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button class="mobile-nav-item active" data-page="dashboard"><span>▦</span>Home</button>
+    <button class="mobile-nav-item" data-page="leaderboard"><span>♜</span>Ranks</button>
+    <button class="mobile-nav-item" data-page="progress"><span>⌁</span>Progress</button>
+    <button class="mobile-nav-item" data-page="profile"><span>◉</span>Profile</button>
+  </nav>
+
+  <div class="modal-backdrop" id="targets-modal" aria-hidden="true">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header"><div><div class="eyebrow">PERSONAL SETUP</div><h2 id="modal-title">Your starting targets</h2><p>Choose comfortable targets you can perform with good form.</p></div><button class="close-button" id="close-modal" aria-label="Close">×</button></div>
+      <form id="targets-form">
+        <div class="modal-fields">
+          <label><span>Daily push-ups <small>repetitions per day</small></span><input type="number" min="1" max="100" id="target-pushups" required></label>
+          <label><span>Pull-ups <small>repetitions per set</small></span><input type="number" min="1" max="40" id="target-pullups" required></label>
+          <label><span>Parallel-bar dips <small>repetitions per set</small></span><input type="number" min="1" max="40" id="target-dips" required></label>
+          <label><span>Plank <small>seconds per set</small></span><input type="number" min="10" max="300" id="target-plank" required></label>
+        </div>
+        <div class="modal-note"><strong>Keep it manageable.</strong> These are starting targets, not maximum-effort tests. Leave some energy in reserve and adjust if needed.</div>
+        <div class="modal-actions"><button type="button" class="secondary-button" id="cancel-modal">Cancel</button><button type="submit" class="primary-button">Save targets <span>→</span></button></div>
+      </form>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
