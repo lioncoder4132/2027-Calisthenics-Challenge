@@ -51,6 +51,7 @@ function navigate(page, { pushHash = true } = {}) {
   if (pushHash && window.location.hash !== `#${target}`) {
     window.location.hash = `#${target}`;
   }
+  document.body.classList.toggle("chat-page-active", target === "chat");
   document.querySelectorAll(".page").forEach((el) => {
     el.classList.toggle("active", el.id === `page-${target}`);
   });

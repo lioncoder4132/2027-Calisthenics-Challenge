@@ -2270,12 +2270,54 @@ footer {
 }
 
 /* Chat Main Shell */
+body.chat-page-active {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body.chat-page-active .app-shell {
+  height: 100dvh;
+  min-height: 0;
+}
+
+body.chat-page-active .main-content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 18px;
+}
+
+body.chat-page-active .topbar {
+  flex-shrink: 0;
+}
+
+body.chat-page-active #page-chat.active {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+body.chat-page-active .chat-header,
+body.chat-page-active #page-chat > .banner {
+  flex-shrink: 0;
+}
+
+body.chat-page-active .chat-shell {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+
 .chat-shell {
   padding: 0;
   display: flex;
   flex-direction: column;
   height: calc(100vh - 250px);
-  min-height: 460px;
+  min-height: 0;
   max-height: 760px;
   overflow: hidden;
 }
@@ -3013,6 +3055,9 @@ footer {
 }
 
 @media (max-width: 760px) {
+  body.chat-page-active .main-content {
+    padding-bottom: calc(66px + max(8px, env(safe-area-inset-bottom)));
+  }
   #page-chat {
     padding-top: 14px;
   }
@@ -3022,11 +3067,6 @@ footer {
   .chat-header .subheading {
     margin-top: 4px;
     font-size: 13.5px;
-  }
-  .chat-shell {
-    height: calc(100dvh - 236px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    min-height: 340px;
-    max-height: none;
   }
   .chat-form textarea {
     font-size: 16px; /* Prevent iOS Safari auto-zoom */
