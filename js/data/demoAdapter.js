@@ -104,10 +104,152 @@ function buildSeedPeers() {
   ];
 }
 
+function buildSeedChat() {
+  const now = Date.now();
+  const min = 60 * 1000;
+  const hr = 60 * min;
+
+  const messages = [
+    {
+      id: "demo-msg-1",
+      group_id: DEMO_GROUP_ID,
+      user_id: DEMO_USER_ID,
+      message_type: "text",
+      body: "Welcome to the 2027 crew lounge! Drop your wins, form checks, and daily check-ins here.",
+      reply_to_id: null,
+      mentioned_user_ids: [],
+      attachment_path: null,
+      metadata: {},
+      system_event_key: null,
+      is_pinned: true,
+      pinned_at: new Date(now - 26 * hr).toISOString(),
+      pinned_by: DEMO_USER_ID,
+      edited_at: null,
+      deleted_at: null,
+      deleted_by: null,
+      created_at: new Date(now - 26 * hr).toISOString(),
+      updated_at: new Date(now - 26 * hr).toISOString()
+    },
+    {
+      id: "demo-msg-2",
+      group_id: DEMO_GROUP_ID,
+      user_id: "peer-alex",
+      message_type: "workout_share",
+      body: "Push-ups: completed 25 reps",
+      reply_to_id: null,
+      mentioned_user_ids: [],
+      attachment_path: null,
+      metadata: {
+        exercise_key: "pushups",
+        exercise_label: "Push-ups",
+        icon: "↑",
+        style: "push",
+        log_date: toLocalDateString(),
+        status: "completed",
+        set_values: [25],
+        total_volume: 25,
+        unit: "reps",
+        is_deload: false,
+        is_practice: true
+      },
+      system_event_key: null,
+      is_pinned: false,
+      pinned_at: null,
+      pinned_by: null,
+      edited_at: null,
+      deleted_at: null,
+      deleted_by: null,
+      created_at: new Date(now - 5 * hr).toISOString(),
+      updated_at: new Date(now - 5 * hr).toISOString()
+    },
+    {
+      id: "demo-msg-3",
+      group_id: DEMO_GROUP_ID,
+      user_id: "peer-maya",
+      message_type: "text",
+      body: "Crushing it @Alex! Starting my dips right after work.",
+      reply_to_id: "demo-msg-2",
+      mentioned_user_ids: ["peer-alex"],
+      attachment_path: null,
+      metadata: {},
+      system_event_key: null,
+      is_pinned: false,
+      pinned_at: null,
+      pinned_by: null,
+      edited_at: null,
+      deleted_at: null,
+      deleted_by: null,
+      created_at: new Date(now - 4 * hr).toISOString(),
+      updated_at: new Date(now - 4 * hr).toISOString()
+    },
+    {
+      id: "demo-msg-4",
+      group_id: DEMO_GROUP_ID,
+      user_id: "peer-jordan",
+      message_type: "system_milestone",
+      body: "Jordan unlocked \"First Week Strong\"!",
+      reply_to_id: null,
+      mentioned_user_ids: [],
+      attachment_path: null,
+      metadata: {
+        kind: "achievement",
+        title: "Jordan unlocked First Week Strong",
+        icon: "🏅"
+      },
+      system_event_key: "ach:peer-jordan:first_week_strong",
+      is_pinned: false,
+      pinned_at: null,
+      pinned_by: null,
+      edited_at: null,
+      deleted_at: null,
+      deleted_by: null,
+      created_at: new Date(now - 2 * hr).toISOString(),
+      updated_at: new Date(now - 2 * hr).toISOString()
+    },
+    {
+      id: "demo-msg-5",
+      group_id: DEMO_GROUP_ID,
+      user_id: "peer-sam",
+      message_type: "text",
+      body: "Quick tip: slowing down the eccentric on pull-ups made my reps way cleaner this week.",
+      reply_to_id: null,
+      mentioned_user_ids: [],
+      attachment_path: null,
+      metadata: {},
+      system_event_key: null,
+      is_pinned: false,
+      pinned_at: null,
+      pinned_by: null,
+      edited_at: null,
+      deleted_at: null,
+      deleted_by: null,
+      created_at: new Date(now - 18 * min).toISOString(),
+      updated_at: new Date(now - 18 * min).toISOString()
+    }
+  ];
+
+  const reactions = [
+    { message_id: "demo-msg-2", group_id: DEMO_GROUP_ID, user_id: "peer-maya", emoji: "🔥", created_at: new Date(now - 4.5 * hr).toISOString() },
+    { message_id: "demo-msg-2", group_id: DEMO_GROUP_ID, user_id: "peer-jordan", emoji: "🔥", created_at: new Date(now - 4.4 * hr).toISOString() },
+    { message_id: "demo-msg-2", group_id: DEMO_GROUP_ID, user_id: "peer-sam", emoji: "💪", created_at: new Date(now - 4.3 * hr).toISOString() },
+    { message_id: "demo-msg-3", group_id: DEMO_GROUP_ID, user_id: "peer-alex", emoji: "👏", created_at: new Date(now - 3.8 * hr).toISOString() },
+    { message_id: "demo-msg-4", group_id: DEMO_GROUP_ID, user_id: "peer-alex", emoji: "🎉", created_at: new Date(now - 1.9 * hr).toISOString() },
+    { message_id: "demo-msg-4", group_id: DEMO_GROUP_ID, user_id: "peer-maya", emoji: "🔥", created_at: new Date(now - 1.8 * hr).toISOString() }
+  ];
+
+  return {
+    chatMessages: messages,
+    chatReactions: reactions,
+    chatMedia: {},
+    chatReadAt: new Date(now - 75 * min).toISOString()
+  };
+}
+
 function buildDefaultStore() {
   const today = toLocalDateString();
+  const seedChat = buildSeedChat();
   return {
-    version: 1,
+    version: 2,
     group: {
       id: DEMO_GROUP_ID,
       slug: DEFAULT_GROUP_SLUG,
@@ -124,6 +266,10 @@ function buildDefaultStore() {
       strength_days: [...DEFAULT_STRENGTH_DAYS],
       deload_enabled: true,
       weeks_to_progress: 2,
+      chat_push_mode: "mentions",
+      daily_reminder_enabled: false,
+      daily_reminder_time: "18:00",
+      timezone: (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC") || "UTC",
       onboarding_completed: true,
       created_at: new Date().toISOString()
     },
@@ -146,7 +292,8 @@ function buildDefaultStore() {
       }
     ],
     seedPeers: buildSeedPeers(),
-    showDemoPeers: true
+    showDemoPeers: true,
+    ...seedChat
   };
 }
 
@@ -573,6 +720,193 @@ export function createDemoAdapter() {
       store = buildDefaultStore();
       persist();
       return true;
+    },
+
+    // -------------------------------------------------------------------------
+    // Group Chat (full localStorage-backed Demo Mode)
+    // -------------------------------------------------------------------------
+    async getGroupMembers() {
+      const me = {
+        user_id: store.profile.id,
+        display_name: store.profile.display_name,
+        role: store.group.role,
+        joined_at: store.group.joined_at
+      };
+      const peers = (store.seedPeers || []).map((p) => ({
+        user_id: p.user_id,
+        display_name: p.display_name,
+        role: "member",
+        joined_at: p.joined_at
+      }));
+      return [me, ...peers].sort((a, b) => a.display_name.localeCompare(b.display_name));
+    },
+
+    async getChatMessages({ limit = 60, before = null } = {}) {
+      const all = [...(store.chatMessages || [])].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const filtered = before ? all.filter((m) => m.created_at < before) : all;
+      const start = Math.max(0, filtered.length - limit);
+      const page = filtered.slice(start);
+      const pageIds = new Set(page.map((m) => m.id));
+      const reactions = (store.chatReactions || []).filter((r) => pageIds.has(r.message_id));
+      const pinnedMessages = all
+        .filter((m) => m.is_pinned && !m.deleted_at)
+        .sort((a, b) => (b.pinned_at || "").localeCompare(a.pinned_at || ""));
+      return {
+        messages: page,
+        replyTargets: [],
+        reactions,
+        pinnedMessages,
+        hasMore: start > 0
+      };
+    },
+
+    async getChatReadState() {
+      return { last_read_at: store.chatReadAt || null };
+    },
+
+    async markChatRead(timestampIso = new Date().toISOString()) {
+      store.chatReadAt = timestampIso;
+      persist();
+      return { last_read_at: timestampIso };
+    },
+
+    async sendChatMessage({
+      body = null,
+      message_type = "text",
+      reply_to_id = null,
+      mentioned_user_ids = [],
+      attachment_file = null,
+      metadata = {},
+      system_event_key = null
+    }) {
+      if (system_event_key && (store.chatMessages || []).some((m) => m.system_event_key === system_event_key)) {
+        return null;
+      }
+
+      let attachmentPath = null;
+      if (attachment_file?.dataUrl) {
+        attachmentPath = `demo-media/${uid("img")}.${attachment_file.ext || "jpg"}`;
+        if (!store.chatMedia) store.chatMedia = {};
+        store.chatMedia[attachmentPath] = attachment_file.dataUrl;
+      }
+
+      const now = new Date().toISOString();
+      const row = {
+        id: uid("msg"),
+        group_id: DEMO_GROUP_ID,
+        user_id: store.profile.id,
+        message_type,
+        body: body != null ? String(body).trim().slice(0, 2000) || null : null,
+        reply_to_id: reply_to_id || null,
+        mentioned_user_ids: Array.isArray(mentioned_user_ids) ? mentioned_user_ids : [],
+        attachment_path: attachmentPath,
+        metadata: metadata || {},
+        system_event_key: system_event_key || null,
+        is_pinned: false,
+        pinned_at: null,
+        pinned_by: null,
+        edited_at: null,
+        deleted_at: null,
+        deleted_by: null,
+        created_at: now,
+        updated_at: now
+      };
+      if (!store.chatMessages) store.chatMessages = [];
+      store.chatMessages.push(row);
+      persist();
+      return { ...row };
+    },
+
+    async editChatMessage(messageId, { body, mentioned_user_ids = [] }) {
+      const msg = (store.chatMessages || []).find((m) => m.id === messageId);
+      if (!msg) throw new Error("Message not found.");
+      const cleanBody = String(body || "").trim().slice(0, 2000);
+      if (!cleanBody) throw new Error("Message cannot be empty.");
+      const now = new Date().toISOString();
+      msg.body = cleanBody;
+      msg.mentioned_user_ids = Array.isArray(mentioned_user_ids) ? mentioned_user_ids : [];
+      msg.edited_at = now;
+      msg.updated_at = now;
+      persist();
+      return { ...msg };
+    },
+
+    async deleteChatMessage(messageId) {
+      const msg = (store.chatMessages || []).find((m) => m.id === messageId);
+      if (!msg) throw new Error("Message not found.");
+      if (msg.attachment_path && store.chatMedia?.[msg.attachment_path]) {
+        delete store.chatMedia[msg.attachment_path];
+      }
+      const now = new Date().toISOString();
+      msg.body = null;
+      msg.attachment_path = null;
+      msg.mentioned_user_ids = [];
+      msg.metadata = {};
+      msg.is_pinned = false;
+      msg.pinned_at = null;
+      msg.pinned_by = null;
+      msg.deleted_at = now;
+      msg.deleted_by = store.profile.id;
+      msg.updated_at = now;
+      persist();
+      return { ...msg };
+    },
+
+    async togglePinChatMessage(messageId, isPinned) {
+      const msg = (store.chatMessages || []).find((m) => m.id === messageId);
+      if (!msg) throw new Error("Message not found.");
+      const now = new Date().toISOString();
+      msg.is_pinned = Boolean(isPinned);
+      msg.pinned_at = isPinned ? now : null;
+      msg.pinned_by = isPinned ? store.profile.id : null;
+      msg.updated_at = now;
+      persist();
+      return { ...msg };
+    },
+
+    async toggleChatReaction(messageId, emoji, currentlyReacted) {
+      if (!store.chatReactions) store.chatReactions = [];
+      if (currentlyReacted) {
+        store.chatReactions = store.chatReactions.filter(
+          (r) => !(r.message_id === messageId && r.user_id === store.profile.id && r.emoji === emoji)
+        );
+        persist();
+        return { action: "removed", reaction: { message_id: messageId, user_id: store.profile.id, emoji } };
+      }
+      const reaction = {
+        message_id: messageId,
+        group_id: DEMO_GROUP_ID,
+        user_id: store.profile.id,
+        emoji,
+        created_at: new Date().toISOString()
+      };
+      store.chatReactions.push(reaction);
+      persist();
+      return { action: "added", reaction };
+    },
+
+    async getChatAttachmentUrl(attachmentPath) {
+      return store.chatMedia?.[attachmentPath] || null;
+    },
+
+    subscribeToChat() {
+      return () => {};
+    },
+
+    async getPushVapidPublicKey() {
+      return null;
+    },
+
+    async savePushSubscription() {
+      return { ok: true, demo: true };
+    },
+
+    async deletePushSubscription() {
+      return { ok: true, demo: true };
+    },
+
+    async sendTestReminder() {
+      return { sent: 1, demo: true };
     }
   };
 }

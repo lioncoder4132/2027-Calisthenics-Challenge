@@ -200,6 +200,10 @@ export async function createSupabaseAdapter() {
       if (patch.deload_enabled !== undefined) allowed.deload_enabled = patch.deload_enabled;
       if (patch.weeks_to_progress !== undefined) allowed.weeks_to_progress = patch.weeks_to_progress;
       if (patch.onboarding_completed !== undefined) allowed.onboarding_completed = patch.onboarding_completed;
+      if (patch.chat_push_mode !== undefined) allowed.chat_push_mode = patch.chat_push_mode;
+      if (patch.daily_reminder_enabled !== undefined) allowed.daily_reminder_enabled = Boolean(patch.daily_reminder_enabled);
+      if (patch.daily_reminder_time !== undefined) allowed.daily_reminder_time = patch.daily_reminder_time;
+      if (patch.timezone !== undefined) allowed.timezone = patch.timezone;
 
       const { data, error } = await client
         .from("profiles")
@@ -541,6 +545,373 @@ export async function createSupabaseAdapter() {
         p_is_active: Boolean(isActive)
       });
       if (error) throw error;
+      return data;
+    },
+
+    // -------------------------------------------------------------------------
+    // Group Chat, Private Media, Realtime & Web Push
+    // -------------------------------------------------------------------------
+    async getGroupMembers() {
+      const group = cachedGroup || (await this.getGroupMembership());
+      if (!group) return [];
+      const { data, error } = await client
+        .from("group_members")
+        .select("user_id, role, joined_at, profiles(display_name)")
+        .eq("group_id", group.id);
+      if (error) throw error;
+      return (data || [])
+        .map((row) => {
+          const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+          return {
+            user_id: row.user_id,
+            display_name: prof?.display_name || "Member",
+            role: row.role,
+            joined_at: row.joined_at
+          };
+        })
+        .sort((a, b) => a.display_name.localeCompare(b.display_name));
+    },
+
+    async getChatMessages({ limit = 60, before = null } = {}) {
+      const group = cachedGroup || (await this.getGroupMembership());
+      if (!group) return { messages: [], reactions: [], pinnedMessages: [], hasMore: false };
+
+      let query = client
+        .from("chat_messages")
+        .select("*")
+        .eq("group_id", group.id)
+        .order("created_at", { ascending: false })
+        .limit(limit + 1);
+      if (before) {
+        query = query.lt("created_at", before);
+      }
+
+      const [pageRes, pinnedRes] = await Promise.all([
+        query,
+        before
+          ? Promise.resolve({ data: null, error: null })
+          : client
+              .from("chat_messages")
+              .select("*")
+              .eq("group_id", group.id)
+              .eq("is_pinned", true)
+              .is("deleted_at", null)
+              .order("pinned_at", { ascending: false })
+              .limit(10)
+      ]);
+
+      if (pageRes.error) throw pageRes.error;
+      const rawRows = pageRes.data || [];
+      const hasMore = rawRows.length > limit;
+      const pageRows = rawRows.slice(0, limit).reverse();
+
+      const msgIdSet = new Set(pageRows.map((m) => m.id));
+      const missingReplyIds = [
+        ...new Set(pageRows.map((m) => m.reply_to_id).filter((id) => id && !msgIdSet.has(id)))
+      ];
+
+      let extraReplyRows = [];
+      if (missingReplyIds.length > 0) {
+        const { data: replyData } = await client
+          .from("chat_messages")
+          .select("id, group_id, user_id, message_type, body, attachment_path, metadata, deleted_at, created_at")
+          .eq("group_id", group.id)
+          .in("id", missingReplyIds);
+        extraReplyRows = replyData || [];
+      }
+
+      const targetIds = [...msgIdSet];
+      let reactions = [];
+      if (targetIds.length > 0) {
+        const { data: rxData, error: rxErr } = await client
+          .from("chat_reactions")
+          .select("*")
+          .eq("group_id", group.id)
+          .in("message_id", targetIds);
+        if (rxErr) throw rxErr;
+        reactions = rxData || [];
+      }
+
+      return {
+        messages: pageRows,
+        replyTargets: extraReplyRows,
+        reactions,
+        pinnedMessages: pinnedRes.data || [],
+        hasMore
+      };
+    },
+
+    async getChatReadState() {
+      const user = await requireUser();
+      const group = cachedGroup || (await this.getGroupMembership());
+      if (!group) return { last_read_at: null };
+      const { data, error } = await client
+        .from("chat_read_state")
+        .select("last_read_at")
+        .eq("group_id", group.id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return { last_read_at: data?.last_read_at || null };
+    },
+
+    async markChatRead(timestampIso = new Date().toISOString()) {
+      const user = await requireUser();
+      const group = cachedGroup || (await this.getGroupMembership());
+      if (!group) return { last_read_at: null };
+      const { data, error } = await client
+        .from("chat_read_state")
+        .upsert(
+          { group_id: group.id, user_id: user.id, last_read_at: timestampIso },
+          { onConflict: "group_id,user_id" }
+        )
+        .select("last_read_at")
+        .single();
+      if (error) throw error;
+      return { last_read_at: data?.last_read_at || timestampIso };
+    },
+
+    async sendChatMessage({
+      body = null,
+      message_type = "text",
+      reply_to_id = null,
+      mentioned_user_ids = [],
+      attachment_file = null,
+      metadata = {},
+      system_event_key = null
+    }) {
+      const user = await requireUser();
+      const group = cachedGroup || (await this.getGroupMembership());
+      if (!group) throw new Error("Group not found.");
+
+      let attachmentPath = null;
+      if (attachment_file?.blob) {
+        const ext = attachment_file.ext || "jpg";
+        const fileId = typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        const path = `${group.id}/${user.id}/${fileId}.${ext}`;
+        const { error: uploadErr } = await client.storage
+          .from("chat-media")
+          .upload(path, attachment_file.blob, {
+            contentType: attachment_file.mimeType || "image/jpeg",
+            upsert: false
+          });
+        if (uploadErr) throw uploadErr;
+        attachmentPath = path;
+      }
+
+      const cleanBody = body != null ? String(body).trim().slice(0, 2000) : null;
+      const rowPayload = {
+        group_id: group.id,
+        user_id: user.id,
+        message_type,
+        body: cleanBody || null,
+        reply_to_id: reply_to_id || null,
+        mentioned_user_ids: Array.isArray(mentioned_user_ids) ? mentioned_user_ids : [],
+        attachment_path: attachmentPath,
+        metadata: metadata || {},
+        system_event_key: system_event_key || null
+      };
+
+      const { data, error } = await client
+        .from("chat_messages")
+        .insert(rowPayload)
+        .select("*")
+        .single();
+
+      if (error) {
+        // Deduplicate concurrent system milestone posts cleanly
+        if (system_event_key && error.code === "23505") {
+          return null;
+        }
+        // Clean up uploaded blob on DB insert failure
+        if (attachmentPath) {
+          client.storage.from("chat-media").remove([attachmentPath]).catch(() => {});
+        }
+        throw error;
+      }
+
+      // Non-blocking push fan-out for real user messages (never block chat send)
+      if (data && message_type !== "system_milestone") {
+        client.functions
+          .invoke("chat-push", { body: { action: "notify", messageId: data.id } })
+          .catch(() => {});
+      }
+
+      return data;
+    },
+
+    async editChatMessage(messageId, { body, mentioned_user_ids = [] }) {
+      const cleanBody = String(body || "").trim().slice(0, 2000);
+      if (!cleanBody) throw new Error("Message cannot be empty.");
+      const { data, error } = await client
+        .from("chat_messages")
+        .update({
+          body: cleanBody,
+          mentioned_user_ids: Array.isArray(mentioned_user_ids) ? mentioned_user_ids : [],
+          edited_at: new Date().toISOString()
+        })
+        .eq("id", messageId)
+        .select("*")
+        .single();
+      if (error) throw error;
+      return data;
+    },
+
+    async deleteChatMessage(messageId, attachmentPath = null) {
+      const { data, error } = await client
+        .from("chat_messages")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("id", messageId)
+        .select("*")
+        .single();
+      if (error) throw error;
+      if (attachmentPath) {
+        client.storage.from("chat-media").remove([attachmentPath]).catch(() => {});
+      }
+      return data;
+    },
+
+    async togglePinChatMessage(messageId, isPinned) {
+      const user = await requireUser();
+      const { data, error } = await client
+        .from("chat_messages")
+        .update({
+          is_pinned: Boolean(isPinned),
+          pinned_at: isPinned ? new Date().toISOString() : null,
+          pinned_by: isPinned ? user.id : null
+        })
+        .eq("id", messageId)
+        .select("*")
+        .single();
+      if (error) throw error;
+      return data;
+    },
+
+    async toggleChatReaction(messageId, emoji, currentlyReacted) {
+      const user = await requireUser();
+      const group = cachedGroup || (await this.getGroupMembership());
+      if (!group) throw new Error("Group not found.");
+
+      if (currentlyReacted) {
+        const { error } = await client
+          .from("chat_reactions")
+          .delete()
+          .eq("message_id", messageId)
+          .eq("user_id", user.id)
+          .eq("emoji", emoji);
+        if (error) throw error;
+        return { action: "removed", reaction: { message_id: messageId, group_id: group.id, user_id: user.id, emoji } };
+      }
+
+      const { data, error } = await client
+        .from("chat_reactions")
+        .insert({
+          message_id: messageId,
+          group_id: group.id,
+          user_id: user.id,
+          emoji
+        })
+        .select("*")
+        .single();
+      if (error && error.code !== "23505") throw error;
+      return {
+        action: "added",
+        reaction: data || { message_id: messageId, group_id: group.id, user_id: user.id, emoji }
+      };
+    },
+
+    async getChatAttachmentUrl(attachmentPath) {
+      if (!attachmentPath) return null;
+      if (!this._signedUrlCache) this._signedUrlCache = new Map();
+      const cached = this._signedUrlCache.get(attachmentPath);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.url;
+      }
+      const { data, error } = await client.storage
+        .from("chat-media")
+        .createSignedUrl(attachmentPath, 3600);
+      if (error || !data?.signedUrl) return null;
+      this._signedUrlCache.set(attachmentPath, {
+        url: data.signedUrl,
+        expiresAt: Date.now() + 50 * 60 * 1000
+      });
+      return data.signedUrl;
+    },
+
+    subscribeToChat({ onMessageEvent, onReactionEvent }) {
+      if (!cachedGroup?.id) return () => {};
+      const groupId = cachedGroup.id;
+      const channel = client
+        .channel(`chat-group-${groupId}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "chat_messages", filter: `group_id=eq.${groupId}` },
+          (payload) => {
+            if (typeof onMessageEvent === "function") onMessageEvent(payload);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "chat_reactions", filter: `group_id=eq.${groupId}` },
+          (payload) => {
+            if (typeof onReactionEvent === "function") onReactionEvent(payload);
+          }
+        )
+        .subscribe();
+
+      return () => {
+        client.removeChannel(channel).catch(() => {});
+      };
+    },
+
+    async getPushVapidPublicKey() {
+      const { data, error } = await client.functions.invoke("chat-push", {
+        body: { action: "public-key" }
+      });
+      if (error) throw error;
+      return data?.publicKey || null;
+    },
+
+    async savePushSubscription({ endpoint, p256dh, auth, user_agent = "" }) {
+      const user = await requireUser();
+      const group = cachedGroup || (await this.getGroupMembership());
+      if (!group) throw new Error("Group not found.");
+      const { error } = await client
+        .from("push_subscriptions")
+        .upsert(
+          {
+            user_id: user.id,
+            group_id: group.id,
+            endpoint,
+            p256dh,
+            auth,
+            user_agent: String(user_agent || "").slice(0, 256) || null
+          },
+          { onConflict: "endpoint" }
+        );
+      if (error) throw error;
+      return { ok: true };
+    },
+
+    async deletePushSubscription(endpoint) {
+      const user = await requireUser();
+      const { error } = await client
+        .from("push_subscriptions")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("endpoint", endpoint);
+      if (error) throw error;
+      return { ok: true };
+    },
+
+    async sendTestReminder() {
+      const { data, error } = await client.functions.invoke("chat-push", {
+        body: { action: "test-reminder" }
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
       return data;
     }
   };

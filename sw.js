@@ -1,7 +1,7 @@
 // 2027 Calisthenics Challenge — Service Worker (Phase 8: Offline PWA)
 // Caches app shell files for fast & offline launches while keeping Supabase API/Auth live.
 
-const CACHE_NAME = "calisthenics-2027-shell-v3";
+const CACHE_NAME = "calisthenics-2027-shell-v5";
 const SUPABASE_ESM_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm";
 
 const APP_SHELL_ASSETS = [
@@ -13,11 +13,13 @@ const APP_SHELL_ASSETS = [
   "./js/config.js",
   "./js/app.js",
   "./js/state.js",
+  "./js/push.js",
   "./js/domain/constants.js",
   "./js/domain/dates.js",
   "./js/domain/progression.js",
   "./js/domain/stats.js",
   "./js/domain/achievements.js",
+  "./js/domain/chat.js",
   "./js/data/repository.js",
   "./js/data/demoAdapter.js",
   "./js/data/supabaseAdapter.js",
@@ -30,6 +32,7 @@ const APP_SHELL_ASSETS = [
   "./js/ui/workoutView.js",
   "./js/ui/progressView.js",
   "./js/ui/leaderboardView.js",
+  "./js/ui/chatView.js",
   "./js/ui/profileView.js"
 ];
 
@@ -127,4 +130,53 @@ self.addEventListener("fetch", (event) => {
       })
     );
   }
+});
+
+// ---------------------------------------------------------------------------
+// Web Push Notifications (Group Chat)
+// ---------------------------------------------------------------------------
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : "New message in Group Chat" };
+  }
+
+  const title = payload.title || "2027 Challenge · Group Chat";
+  const options = {
+    body: payload.body || "You have a new message.",
+    icon: "./icons/icon.svg",
+    badge: "./icons/icon.svg",
+    tag: payload.tag || "chat-group",
+    renotify: true,
+    data: {
+      url: payload.url || "./#chat",
+      messageId: payload.messageId || null
+    }
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || "./#chat";
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ("focus" in client) {
+          client.focus();
+          if ("navigate" in client) {
+            client.navigate(targetUrl).catch(() => {});
+          }
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
 });

@@ -1,5 +1,6 @@
 // Home dashboard view: countdown / Day XXX/365, progression prompts, today's targets, weekly rhythm.
 
+import { formatRelativeTime, getMessagePreviewText } from "../domain/chat.js";
 import { DEFAULT_STRENGTH_DAYS, EXERCISE_LIST, EXERCISES, WEEKDAYS } from "../domain/constants.js";
 import {
   formatFullDate,
@@ -153,6 +154,40 @@ export function renderHomeView(state, handlers) {
 
   const profileName = state.profile?.display_name || "Participant";
 
+  const latestChatMsg = [...(state.chatMessages || [])]
+    .filter((m) => m && !m.deleted_at)
+    .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))[0] || null;
+  const latestChatAuthor = latestChatMsg
+    ? (state.chatMembers || []).find((m) => m.user_id === latestChatMsg.user_id)?.display_name ||
+      (latestChatMsg.user_id === state.profile?.id ? profileName : "Member")
+    : null;
+  const unreadChat = Number(state.unreadChatCount) || 0;
+  const homeChatHtml = `
+    <section class="panel home-chat-card" style="margin-top:18px">
+      <div class="home-chat-top">
+        <div class="home-chat-title">
+          <div class="eyebrow">GROUP LOUNGE</div>
+          <h3>Latest in Group Chat</h3>
+        </div>
+        <div class="home-chat-right">
+          ${unreadChat > 0 ? `<span class="tag ok">${unreadChat > 99 ? "99+" : unreadChat} UNREAD</span>` : ""}
+          <button type="button" class="secondary-button btn-sm" data-nav="chat">Open chat →</button>
+        </div>
+      </div>
+      ${
+        latestChatMsg
+          ? `
+        <button type="button" class="home-chat-preview" data-nav="chat">
+          <span class="chat-avatar">${escapeHtml(getInitial(latestChatAuthor))}</span>
+          <div class="home-chat-copy">
+            <strong>${escapeHtml(latestChatAuthor)} <time>${escapeHtml(formatRelativeTime(latestChatMsg.created_at))}</time></strong>
+            <p>${escapeHtml(getMessagePreviewText(latestChatMsg))}</p>
+          </div>
+        </button>`
+          : `<div class="field-help" style="margin:6px 0 0">No messages yet — say hi to the group in Chat!</div>`
+      }
+    </section>`;
+
   container.innerHTML = `
     <div class="welcome-row">
       <div>
@@ -243,6 +278,8 @@ export function renderHomeView(state, handlers) {
         <button type="button" class="secondary-button full" data-nav="profile">Manage profile →</button>
       </section>
     </div>
+
+    ${homeChatHtml}
 
     <footer>
       <span>2027 CALISTHENICS CHALLENGE</span>

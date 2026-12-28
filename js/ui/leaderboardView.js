@@ -98,6 +98,7 @@ export function renderLeaderboardView(state, handlers) {
         <div class="badge-icon">${b.icon}</div>
         <strong>${escapeHtml(b.title)} ${unlocked ? "✓" : ""}</strong>
         <small>${escapeHtml(b.description)}</small>
+        ${unlocked ? `<button type="button" class="secondary-button btn-sm badge-share-btn" data-share-ach="${escapeHtml(b.key)}">Share</button>` : ""}
       </article>`;
   }).join("");
 
@@ -172,5 +173,18 @@ export function renderLeaderboardView(state, handlers) {
 
   container.querySelectorAll("[data-lb-tab]").forEach((btn) => {
     btn.addEventListener("click", () => handlers.setLeaderboardTab(btn.dataset.lbTab));
+  });
+
+  container.querySelectorAll("[data-share-ach]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const def = ACHIEVEMENT_DEFS.find((d) => d.key === btn.dataset.shareAch);
+      if (!def) return;
+      btn.disabled = true;
+      try {
+        await handlers.shareAchievementToChat(def);
+      } finally {
+        btn.disabled = false;
+      }
+    });
   });
 }

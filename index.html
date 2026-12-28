@@ -49,6 +49,10 @@
         <button class="nav-item" type="button" data-nav="leaderboard">
           <span class="nav-icon" aria-hidden="true">♜</span> Leaderboard
         </button>
+        <button class="nav-item" type="button" data-nav="chat">
+          <span class="nav-icon" aria-hidden="true">◈</span> Chat
+          <span class="nav-badge hidden" id="sidebar-chat-badge" aria-label="Unread messages"></span>
+        </button>
         <button class="nav-item" type="button" data-nav="profile">
           <span class="nav-icon" aria-hidden="true">◉</span> Profile
         </button>
@@ -87,6 +91,7 @@
       <section class="page" id="page-workout"></section>
       <section class="page" id="page-progress"></section>
       <section class="page" id="page-leaderboard"></section>
+      <section class="page" id="page-chat"></section>
       <section class="page" id="page-profile"></section>
     </main>
   </div>
@@ -105,8 +110,9 @@
     <button class="mobile-nav-item" type="button" data-nav="leaderboard">
       <span aria-hidden="true">♜</span>Ranks
     </button>
-    <button class="mobile-nav-item" type="button" data-nav="profile">
-      <span aria-hidden="true">◉</span>Profile
+    <button class="mobile-nav-item" type="button" data-nav="chat">
+      <span aria-hidden="true">◈</span>Chat
+      <span class="nav-badge hidden" id="mobile-chat-badge" aria-label="Unread messages"></span>
     </button>
   </nav>
 
@@ -150,6 +156,14 @@
         <button type="button" class="primary-button" id="confirm-modal-ok">Confirm</button>
       </div>
     </section>
+  </div>
+
+  <!-- Chat Photo Lightbox Modal -->
+  <div class="modal-backdrop lightbox-backdrop" id="lightbox-modal" aria-hidden="true">
+    <div class="lightbox-dialog" role="dialog" aria-modal="true" aria-label="Photo preview">
+      <button class="close-button lightbox-close" type="button" data-close-modal="lightbox-modal" aria-label="Close photo">×</button>
+      <img id="lightbox-image" class="lightbox-img" src="" alt="Chat photo preview">
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

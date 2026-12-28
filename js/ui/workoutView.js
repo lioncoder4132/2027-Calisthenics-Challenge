@@ -200,7 +200,8 @@ export function renderWorkoutView(state, handlers) {
                 ? "Volume: 0"
                 : `Total volume: ${draft.setValues.reduce((a, b) => a + (Number(b) || 0), 0)} ${ex.key === "plank" ? "sec" : "reps"}`
             }</small>
-            <div style="display:flex;gap:8px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${existing ? `<button type="button" class="secondary-button btn-sm" data-share-ex="${ex.key}">Share</button>` : ""}
               ${existing ? `<button type="button" class="danger-button btn-sm" data-delete-log="${escapeHtml(existing.id)}" data-delete-ex="${ex.key}">Remove</button>` : ""}
               <button type="button" class="primary-button btn-sm" data-save-ex="${ex.key}">${existing ? "Update entry" : "Save entry"} →</button>
             </div>
@@ -352,6 +353,21 @@ export function renderWorkoutView(state, handlers) {
   container.querySelectorAll("[data-delete-log]").forEach((btn) => {
     btn.addEventListener("click", () => {
       handlers.deleteWorkoutLog(btn.dataset.deleteLog, selectedDate, btn.dataset.deleteEx);
+    });
+  });
+
+  container.querySelectorAll("[data-share-ex]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const exKey = btn.dataset.shareEx;
+      const ex = EXERCISE_LIST.find((e) => e.key === exKey);
+      const log = getLogForDateAndExercise(selectedDate, exKey);
+      if (!log || !ex) return;
+      btn.disabled = true;
+      try {
+        await handlers.shareWorkoutToChat(log, ex);
+      } finally {
+        btn.disabled = false;
+      }
     });
   });
 }

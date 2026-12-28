@@ -139,6 +139,79 @@ export function renderProfileView(state, handlers) {
 
     <section class="panel" style="margin-top:16px">
       <div class="panel-heading">
+        <div><h3>Notifications</h3><p>Control daily workout reminders and group chat alerts</p></div>
+        <span class="tag ${state.pushEnv?.isSubscribed ? "ok" : ""}">${state.mode === "demo" ? "DEMO" : state.pushEnv?.isSubscribed ? "PUSH ON" : "PUSH OFF"}</span>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <strong>Daily challenge reminder</strong>
+          <small>Sends a gentle nudge if you haven't logged today yet</small>
+        </div>
+        <input type="checkbox" id="pref-daily-reminder" ${profile.daily_reminder_enabled ? "checked" : ""}>
+      </div>
+
+      ${
+        profile.daily_reminder_enabled
+          ? `
+        <div class="toggle-row">
+          <div>
+            <strong>Reminder time</strong>
+            <small>Local time: ${escapeHtml(profile.timezone || (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC") || "UTC")}</small>
+          </div>
+          <select id="pref-daily-reminder-time" class="select-input" style="width:136px;padding:7px 10px">
+            ${Array.from({ length: 36 }, (_, i) => {
+              const totalMin = 5 * 60 + i * 30;
+              const h24 = Math.floor(totalMin / 60);
+              const m = totalMin % 60;
+              const val = `${String(h24).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+              const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+              const ampm = h24 >= 12 ? "PM" : "AM";
+              const label = `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
+              const selected = (profile.daily_reminder_time || "18:00") === val ? "selected" : "";
+              return `<option value="${val}" ${selected}>${label}</option>`;
+            }).join("")}
+          </select>
+        </div>
+        ${
+          state.mode === "supabase" && !state.pushEnv?.isSubscribed
+            ? `<div class="field-help" style="margin:6px 0 8px;color:var(--amber)">Enable device push notifications below to receive your daily reminder.</div>`
+            : ""
+        }`
+          : ""
+      }
+
+      <div class="toggle-row">
+        <div>
+          <strong>Chat alert preference</strong>
+          <small>Reactions and automatic milestone posts stay silent</small>
+        </div>
+        <select id="pref-chat-push-mode" class="select-input" style="width:190px;padding:7px 10px">
+          <option value="mentions" ${(profile.chat_push_mode || "mentions") === "mentions" ? "selected" : ""}>Replies &amp; @mentions</option>
+          <option value="all" ${profile.chat_push_mode === "all" ? "selected" : ""}>All messages</option>
+          <option value="off" ${profile.chat_push_mode === "off" ? "selected" : ""}>Off</option>
+        </select>
+      </div>
+
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px">
+        ${
+          state.mode === "demo"
+            ? `<small style="color:var(--muted)">Device Web Push turns on when connected to live Supabase sync.</small>`
+            : state.pushEnv?.isIosNeedsInstall && !state.pushEnv?.supported
+              ? `<small style="color:var(--muted)">On iPhone/iPad: tap <strong>Share → Add to Home Screen</strong>, then open the installed app to enable notifications.</small>`
+              : !state.pushEnv?.supported
+                ? `<small style="color:var(--muted)">Web Push is not supported in this browser. Unread badges and in-app toasts remain active.</small>`
+                : `
+                  <button type="button" class="${state.pushEnv?.isSubscribed ? "secondary-button" : "primary-button"} btn-sm" id="prof-toggle-push">
+                    ${state.pushEnv?.isSubscribed ? "Disable device push notifications" : "Enable device push notifications"}
+                  </button>
+                  ${state.pushEnv?.isSubscribed ? `<button type="button" class="secondary-button btn-sm" id="prof-test-push">Send test</button>` : ""}`
+        }
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top:16px">
+      <div class="panel-heading">
         <div><h3>Account &amp; tools</h3><p>${state.mode === "demo" ? "Test progression prompts or reset demo storage" : "Session and password controls"}</p></div>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -201,6 +274,33 @@ export function renderProfileView(state, handlers) {
 
   container.querySelector("#pref-weeks")?.addEventListener("change", (e) => {
     handlers.saveProfile({ weeks_to_progress: Number(e.target.value) });
+  });
+
+  container.querySelector("#pref-daily-reminder")?.addEventListener("change", (e) => {
+    handlers.updateDailyReminder({ daily_reminder_enabled: e.target.checked });
+  });
+
+  container.querySelector("#pref-daily-reminder-time")?.addEventListener("change", (e) => {
+    handlers.updateDailyReminder({ daily_reminder_time: e.target.value });
+  });
+
+  container.querySelector("#pref-chat-push-mode")?.addEventListener("change", (e) => {
+    handlers.updateChatPushMode(e.target.value);
+  });
+
+  container.querySelector("#prof-toggle-push")?.addEventListener("click", () => {
+    if (state.pushEnv?.isSubscribed) handlers.disablePush();
+    else handlers.enablePush();
+  });
+
+  container.querySelector("#prof-test-push")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await handlers.sendTestReminder();
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   container.querySelector("#demo-sim-prog")?.addEventListener("click", handlers.simulateProgression);

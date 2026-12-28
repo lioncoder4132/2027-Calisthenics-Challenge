@@ -33,7 +33,25 @@ export const state = {
   groupSummary: null,
   achievements: [],
   inviteCodes: [],
-  userStats: null
+  userStats: null,
+
+  // Group Chat & Web Push
+  chatMembers: [],
+  chatMessages: [],
+  chatReplyTargets: [],
+  chatReactions: [],
+  chatPinned: [],
+  chatHasMore: false,
+  chatLoadingOlder: false,
+  chatReadAt: null,
+  unreadChatCount: 0,
+  pushEnv: {
+    supported: false,
+    permission: "default",
+    isIosNeedsInstall: false,
+    isSubscribed: false,
+    endpoint: null
+  }
 };
 
 export function setState(patch) {

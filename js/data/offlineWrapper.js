@@ -489,6 +489,147 @@ export function createOfflineWrapper(initialAdapter, { createAdapterFn = null } 
         throw new Error("Updating invite codes requires an internet connection.");
       }
       return live.toggleInviteCode(codeId, isActive);
+    },
+
+    // -------------------------------------------------------------------------
+    // Group Chat (offline read cache; mutations require connection)
+    // -------------------------------------------------------------------------
+    async getGroupMembers() {
+      return readWithCache("chatMembers", (live) => live.getGroupMembers(), []);
+    },
+
+    async getChatMessages(opts = {}) {
+      const isInitialPage = !opts.before;
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (live && isBrowserOnline()) {
+        try {
+          const res = await live.getChatMessages(opts);
+          if (isInitialPage) {
+            store.snapshot.chatMessages = res.messages;
+            store.snapshot.chatReplyTargets = res.replyTargets || [];
+            store.snapshot.chatReactions = res.reactions;
+            store.snapshot.chatPinned = res.pinnedMessages;
+            store.snapshot.chatHasMore = res.hasMore;
+            persist();
+          }
+          return res;
+        } catch (err) {
+          if (!isNetworkError(err)) throw err;
+        }
+      }
+      if (!isInitialPage) {
+        throw new Error("Reconnect to load earlier messages.");
+      }
+      return {
+        messages: store.snapshot.chatMessages || [],
+        replyTargets: store.snapshot.chatReplyTargets || [],
+        reactions: store.snapshot.chatReactions || [],
+        pinnedMessages: store.snapshot.chatPinned || [],
+        hasMore: Boolean(store.snapshot.chatHasMore)
+      };
+    },
+
+    async getChatReadState() {
+      return readWithCache("chatReadState", (live) => live.getChatReadState(), { last_read_at: null });
+    },
+
+    async markChatRead(timestampIso) {
+      store.snapshot.chatReadState = { last_read_at: timestampIso };
+      persist();
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        return { last_read_at: timestampIso };
+      }
+      try {
+        const res = await live.markChatRead(timestampIso);
+        store.snapshot.chatReadState = res;
+        persist();
+        return res;
+      } catch (err) {
+        if (!isNetworkError(err)) throw err;
+        return { last_read_at: timestampIso };
+      }
+    },
+
+    async sendChatMessage(payload) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Reconnect to the internet to interact in chat.");
+      }
+      return live.sendChatMessage(payload);
+    },
+
+    async editChatMessage(messageId, payload) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Reconnect to the internet to interact in chat.");
+      }
+      return live.editChatMessage(messageId, payload);
+    },
+
+    async deleteChatMessage(messageId, attachmentPath = null) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Reconnect to the internet to interact in chat.");
+      }
+      return live.deleteChatMessage(messageId, attachmentPath);
+    },
+
+    async togglePinChatMessage(messageId, isPinned) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Reconnect to the internet to interact in chat.");
+      }
+      return live.togglePinChatMessage(messageId, isPinned);
+    },
+
+    async toggleChatReaction(messageId, emoji, currentlyReacted) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Reconnect to the internet to interact in chat.");
+      }
+      return live.toggleChatReaction(messageId, emoji, currentlyReacted);
+    },
+
+    async getChatAttachmentUrl(attachmentPath) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) return null;
+      return live.getChatAttachmentUrl(attachmentPath);
+    },
+
+    subscribeToChat(callbacks) {
+      if (adapter && typeof adapter.subscribeToChat === "function") {
+        return adapter.subscribeToChat(callbacks);
+      }
+      return () => {};
+    },
+
+    async getPushVapidPublicKey() {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Connect to the internet to enable notifications.");
+      }
+      return live.getPushVapidPublicKey();
+    },
+
+    async savePushSubscription(sub) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) return { ok: false };
+      return live.savePushSubscription(sub);
+    },
+
+    async deletePushSubscription(endpoint) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) return { ok: false };
+      return live.deletePushSubscription(endpoint);
+    },
+
+    async sendTestReminder() {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Reconnect to the internet to send a test notification.");
+      }
+      return live.sendTestReminder();
     }
   };
 }

@@ -2,12 +2,20 @@
 
 import { getRepository } from "./data/repository.js";
 import { evaluateAchievements } from "./domain/achievements.js";
+import {
+  buildAchievementSharePayload,
+  buildWorkoutSharePayload,
+  computeUnreadCount,
+  getMessagePreviewText
+} from "./domain/chat.js";
 import { ACHIEVEMENT_DEFS, CHALLENGE_START, EXERCISE_LIST } from "./domain/constants.js";
 import { addDays, getChallengeWeek, getWeekBounds, toLocalDateString } from "./domain/dates.js";
 import { computeWeeklyProgression } from "./domain/progression.js";
-import { computeUserStats } from "./domain/stats.js";
+import { computeUserStats, evaluateMilestones } from "./domain/stats.js";
+import { disableWebPush, enableWebPush, getPushEnvironment, syncExistingPushSubscription } from "./push.js";
 import { getInitial, getTargetByKey, setState, state } from "./state.js";
 import { renderAuthScreen } from "./ui/authView.js";
+import { renderChatView } from "./ui/chatView.js";
 import { closeModal, openModal, renderLoadingSkeleton, toast } from "./ui/components.js";
 import { renderHomeView } from "./ui/homeView.js";
 import { renderLeaderboardView } from "./ui/leaderboardView.js";
@@ -16,17 +24,21 @@ import { renderProfileView } from "./ui/profileView.js";
 import { renderProgressView } from "./ui/progressView.js";
 import { clearWorkoutDraft, renderWorkoutView } from "./ui/workoutView.js";
 
-const VALID_PAGES = ["home", "workout", "progress", "leaderboard", "profile"];
+const VALID_PAGES = ["home", "workout", "progress", "leaderboard", "chat", "profile"];
 const PAGE_TITLES = {
   home: "Home",
   workout: "Workout",
   progress: "Progress",
   leaderboard: "Leaderboard",
+  chat: "Chat",
   profile: "Profile"
 };
 
 let repo = null;
 let confirmCallback = null;
+let chatUnsubscribe = null;
+let subscribedGroupId = null;
+let markReadTimer = null;
 
 function parseHashPage() {
   const raw = (window.location.hash || "").replace(/^#/, "").split("&")[0].trim().toLowerCase();
@@ -49,8 +61,12 @@ function navigate(page, { pushHash = true } = {}) {
   });
   const crumb = document.getElementById("breadcrumb-current");
   if (crumb) crumb.textContent = PAGE_TITLES[target] || "Home";
+  updateChrome();
   renderActivePage();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (target === "chat" && state.profile?.id && state.group?.id) {
+    scheduleMarkChatRead(0);
+  }
+  window.scrollTo({ top: 0, behavior: target === "chat" ? "auto" : "smooth" });
 }
 
 function updateChrome() {
@@ -81,10 +97,191 @@ function updateChrome() {
   const avatar = document.getElementById("top-avatar");
   if (avatar) {
     avatar.textContent = getInitial(state.profile?.display_name || "?");
+    avatar.classList.toggle("active", state.activePage === "profile");
   }
   const groupNote = document.getElementById("sidebar-group-note");
   if (groupNote && state.group) {
     groupNote.textContent = state.group.name;
+  }
+  const unread = Number(state.unreadChatCount) || 0;
+  const badgeText = unread > 99 ? "99+" : String(unread);
+  ["sidebar-chat-badge", "mobile-chat-badge"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = badgeText;
+    el.classList.toggle("hidden", unread <= 0);
+  });
+}
+
+function recomputeUnread() {
+  const count = computeUnreadCount(state.chatMessages, state.chatReadAt, state.profile?.id);
+  setState({ unreadChatCount: count });
+  updateChrome();
+}
+
+function scheduleMarkChatRead(delayMs = 350) {
+  clearTimeout(markReadTimer);
+  markReadTimer = setTimeout(async () => {
+    if (!repo || !state.profile?.id || !state.group?.id) return;
+    if (state.activePage !== "chat" || document.visibilityState !== "visible") return;
+    const latestTs = (state.chatMessages || []).reduce(
+      (max, m) => (m?.created_at && m.created_at > max ? m.created_at : max),
+      new Date().toISOString()
+    );
+    const readTs = latestTs > new Date().toISOString() ? latestTs : new Date().toISOString();
+    setState({ chatReadAt: readTs, unreadChatCount: 0 });
+    updateChrome();
+    try {
+      await repo.markChatRead(readTs);
+    } catch {
+      // Non-fatal
+    }
+  }, delayMs);
+}
+
+function syncPinnedList(messages) {
+  return [...(messages || [])]
+    .filter((m) => m && m.is_pinned && !m.deleted_at)
+    .sort((a, b) => (b.pinned_at || "").localeCompare(a.pinned_at || ""));
+}
+
+function upsertMessageInState(row) {
+  if (!row?.id) return false;
+  const existingIdx = (state.chatMessages || []).findIndex((m) => m.id === row.id);
+  let next;
+  let isNew = false;
+  if (existingIdx >= 0) {
+    next = [...state.chatMessages];
+    next[existingIdx] = row;
+  } else {
+    isNew = true;
+    next = [...(state.chatMessages || []), row].sort((a, b) =>
+      (a.created_at || "").localeCompare(b.created_at || "")
+    );
+  }
+  setState({ chatMessages: next, chatPinned: syncPinnedList(next) });
+  return isNew;
+}
+
+function getMemberDisplayName(userId) {
+  return (
+    (state.chatMembers || []).find((m) => m.user_id === userId)?.display_name ||
+    (userId === state.profile?.id ? state.profile?.display_name : "Member") ||
+    "Member"
+  );
+}
+
+function ensureChatSubscription() {
+  if (!repo || repo.mode !== "supabase" || !state.group?.id) return;
+  if (subscribedGroupId === state.group.id && chatUnsubscribe) return;
+  if (typeof chatUnsubscribe === "function") {
+    chatUnsubscribe();
+    chatUnsubscribe = null;
+  }
+  subscribedGroupId = state.group.id;
+
+  chatUnsubscribe = repo.subscribeToChat({
+    onMessageEvent: (payload) => {
+      const eventType = payload.eventType;
+      if (eventType === "DELETE" && payload.old?.id) {
+        const next = (state.chatMessages || []).filter((m) => m.id !== payload.old.id);
+        setState({ chatMessages: next, chatPinned: syncPinnedList(next) });
+        recomputeUnread();
+        if (state.activePage === "chat") renderChatView(state, buildHandlers());
+        else if (state.activePage === "home") renderHomeView(state, buildHandlers());
+        return;
+      }
+
+      const row = payload.new;
+      if (!row?.id) return;
+      const isNew = upsertMessageInState(row);
+      const isFromMe = row.user_id === state.profile?.id;
+      const isChatVisible = state.activePage === "chat" && document.visibilityState === "visible";
+
+      if (isChatVisible) {
+        renderChatView(state, buildHandlers());
+        if (isNew && !isFromMe && !row.deleted_at) {
+          scheduleMarkChatRead(300);
+        }
+      } else {
+        recomputeUnread();
+        if (state.activePage === "home") renderHomeView(state, buildHandlers());
+        if (isNew && !isFromMe && !row.deleted_at && row.message_type !== "system_milestone") {
+          toast(`${getMemberDisplayName(row.user_id)}: ${getMessagePreviewText(row)}`);
+        }
+      }
+    },
+    onReactionEvent: (payload) => {
+      const eventType = payload.eventType;
+      let next = [...(state.chatReactions || [])];
+      if (eventType === "INSERT" && payload.new) {
+        const rx = payload.new;
+        const exists = next.some(
+          (r) => r.message_id === rx.message_id && r.user_id === rx.user_id && r.emoji === rx.emoji
+        );
+        if (!exists) next.push(rx);
+      } else if (eventType === "DELETE" && payload.old) {
+        const old = payload.old;
+        next = next.filter(
+          (r) => !(r.message_id === old.message_id && r.user_id === old.user_id && r.emoji === old.emoji)
+        );
+      } else {
+        return;
+      }
+      setState({ chatReactions: next });
+      if (state.activePage === "chat") renderChatView(state, buildHandlers());
+    }
+  });
+}
+
+async function postSystemMilestonesIfNeeded(newlyUnlockedKeys, groupSummary) {
+  if (!repo || !state.group?.id || !state.profile?.id) return;
+  if (state.mode === "supabase" && !state.isOnline) return;
+
+  const existingKeys = new Set(
+    (state.chatMessages || []).map((m) => m.system_event_key).filter(Boolean)
+  );
+  const toPost = [];
+
+  for (const key of newlyUnlockedKeys || []) {
+    const def = ACHIEVEMENT_DEFS.find((d) => d.key === key);
+    if (!def) continue;
+    const eventKey = `ach:${state.profile.id}:${key}`;
+    if (existingKeys.has(eventKey)) continue;
+    toPost.push({
+      message_type: "system_milestone",
+      body: `${state.profile.display_name} unlocked "${def.title}"!`,
+      metadata: { kind: "achievement", title: `${state.profile.display_name} unlocked ${def.title}`, icon: def.icon || "🏅" },
+      system_event_key: eventKey
+    });
+  }
+
+  for (const m of evaluateMilestones(groupSummary)) {
+    if (!m.reached) continue;
+    const eventKey = `milestone:${state.group.id}:${m.key}`;
+    if (existingKeys.has(eventKey)) continue;
+    toPost.push({
+      message_type: "system_milestone",
+      body: `Group milestone reached: ${m.label}!`,
+      metadata: { kind: "group_milestone", title: m.label, icon: "🏆" },
+      system_event_key: eventKey
+    });
+  }
+
+  let added = false;
+  for (const item of toPost) {
+    try {
+      const inserted = await repo.sendChatMessage(item);
+      if (inserted) {
+        upsertMessageInState(inserted);
+        added = true;
+      }
+    } catch {
+      // Non-fatal deduplication / offline guard
+    }
+  }
+  if (added && state.activePage === "chat") {
+    renderChatView(state, buildHandlers());
   }
 }
 
@@ -294,8 +491,23 @@ function buildHandlers() {
     },
     async signOut() {
       try {
+        if (typeof chatUnsubscribe === "function") {
+          chatUnsubscribe();
+          chatUnsubscribe = null;
+          subscribedGroupId = null;
+        }
         await repo.signOut();
-        setState({ sessionUser: null, group: null, profile: null, needsInviteJoin: false });
+        setState({
+          sessionUser: null,
+          group: null,
+          profile: null,
+          needsInviteJoin: false,
+          chatMembers: [],
+          chatMessages: [],
+          chatReactions: [],
+          chatPinned: [],
+          unreadChatCount: 0
+        });
         renderAuthScreen(repo, state, { onAuthenticated: bootstrapSession });
       } catch (err) {
         toast(err.message || "Could not sign out.", "error");
@@ -309,6 +521,209 @@ function buildHandlers() {
         toast("Password reset email sent.");
       } catch (err) {
         toast(err.message || "Could not send reset email.", "error");
+      }
+    },
+
+    // -------------------------------------------------------------------------
+    // Group Chat & Web Push handlers
+    // -------------------------------------------------------------------------
+    async sendChatMessage(payload) {
+      try {
+        const saved = await repo.sendChatMessage(payload);
+        if (saved) {
+          upsertMessageInState(saved);
+          scheduleMarkChatRead(100);
+        }
+      } catch (err) {
+        toast(err.message || "Could not send message.", "error");
+      }
+    },
+    async editChatMessage(messageId, payload) {
+      try {
+        const updated = await repo.editChatMessage(messageId, payload);
+        if (updated) upsertMessageInState(updated);
+      } catch (err) {
+        toast(err.message || "Could not edit message.", "error");
+      }
+    },
+    deleteChatMessage(messageId, attachmentPath) {
+      askConfirm("Delete message?", "If others have replied, a clean removed notice stays in place.", async () => {
+        try {
+          const updated = await repo.deleteChatMessage(messageId, attachmentPath);
+          if (updated) upsertMessageInState(updated);
+          if (state.activePage === "chat") renderChatView(state, buildHandlers());
+          toast("Message deleted.");
+        } catch (err) {
+          toast(err.message || "Could not delete message.", "error");
+        }
+      });
+    },
+    async togglePinChatMessage(messageId, isPinned) {
+      try {
+        const updated = await repo.togglePinChatMessage(messageId, isPinned);
+        if (updated) upsertMessageInState(updated);
+        if (state.activePage === "chat") renderChatView(state, buildHandlers());
+        toast(isPinned ? "Message pinned." : "Message unpinned.");
+      } catch (err) {
+        toast(err.message || "Could not update pin.", "error");
+      }
+    },
+    async toggleChatReaction(messageId, emoji, currentlyReacted) {
+      try {
+        const res = await repo.toggleChatReaction(messageId, emoji, currentlyReacted);
+        let next = [...(state.chatReactions || [])];
+        if (res.action === "removed") {
+          next = next.filter(
+            (r) => !(r.message_id === messageId && r.user_id === state.profile?.id && r.emoji === emoji)
+          );
+        } else if (res.reaction) {
+          const exists = next.some(
+            (r) => r.message_id === messageId && r.user_id === res.reaction.user_id && r.emoji === emoji
+          );
+          if (!exists) next.push(res.reaction);
+        }
+        setState({ chatReactions: next });
+        if (state.activePage === "chat") renderChatView(state, buildHandlers());
+      } catch (err) {
+        toast(err.message || "Could not update reaction.", "error");
+      }
+    },
+    async loadOlderChatMessages() {
+      const oldest = (state.chatMessages || [])[0];
+      if (!oldest || state.chatLoadingOlder) return;
+      setState({ chatLoadingOlder: true });
+      if (state.activePage === "chat") renderChatView(state, buildHandlers());
+      try {
+        const older = await repo.getChatMessages({ limit: 60, before: oldest.created_at });
+        const existingIds = new Set((state.chatMessages || []).map((m) => m.id));
+        const mergedMsgs = [
+          ...(older.messages || []).filter((m) => !existingIds.has(m.id)),
+          ...(state.chatMessages || [])
+        ].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
+
+        const rxKey = (r) => `${r.message_id}:${r.user_id}:${r.emoji}`;
+        const existingRx = new Set((state.chatReactions || []).map(rxKey));
+        const mergedRx = [
+          ...(older.reactions || []).filter((r) => !existingRx.has(rxKey(r))),
+          ...(state.chatReactions || [])
+        ];
+
+        const mergedReplyTargets = [
+          ...(state.chatReplyTargets || []),
+          ...(older.replyTargets || [])
+        ];
+
+        setState({
+          chatMessages: mergedMsgs,
+          chatReactions: mergedRx,
+          chatReplyTargets: mergedReplyTargets,
+          chatHasMore: older.hasMore,
+          chatLoadingOlder: false
+        });
+      } catch (err) {
+        setState({ chatLoadingOlder: false });
+        toast(err.message || "Could not load earlier messages.", "error");
+      }
+      if (state.activePage === "chat") renderChatView(state, buildHandlers());
+    },
+    async resolveChatAttachmentUrl(path) {
+      try {
+        return await repo.getChatAttachmentUrl(path);
+      } catch {
+        return null;
+      }
+    },
+    async shareWorkoutToChat(log, exerciseMeta) {
+      try {
+        const share = buildWorkoutSharePayload(log, exerciseMeta);
+        const saved = await repo.sendChatMessage(share);
+        if (saved) upsertMessageInState(saved);
+        toast("Shared workout to Group Chat!");
+      } catch (err) {
+        toast(err.message || "Could not share workout.", "error");
+      }
+    },
+    async shareAchievementToChat(def) {
+      try {
+        const share = buildAchievementSharePayload(def);
+        const saved = await repo.sendChatMessage(share);
+        if (saved) upsertMessageInState(saved);
+        toast(`Shared "${def.title}" to Group Chat!`);
+      } catch (err) {
+        toast(err.message || "Could not share badge.", "error");
+      }
+    },
+    async updateChatPushMode(mode) {
+      try {
+        await repo.updateProfile({ chat_push_mode: mode });
+        setState({ profile: { ...state.profile, chat_push_mode: mode } });
+        toast(
+          mode === "off"
+            ? "Chat notifications muted."
+            : mode === "all"
+              ? "Notifying for all chat messages."
+              : "Notifying for replies & @mentions."
+        );
+        renderActivePage();
+      } catch (err) {
+        toast(err.message || "Could not update notification mode.", "error");
+      }
+    },
+    async enablePush() {
+      try {
+        await enableWebPush(repo);
+        const env = await getPushEnvironment();
+        setState({ pushEnv: env });
+        toast("Push notifications enabled on this device!");
+        renderActivePage();
+      } catch (err) {
+        toast(err.message || "Could not enable push notifications.", "error");
+      }
+    },
+    async disablePush() {
+      try {
+        await disableWebPush(repo);
+        const env = await getPushEnvironment();
+        setState({ pushEnv: env });
+        toast("Push notifications disabled on this device.");
+        renderActivePage();
+      } catch (err) {
+        toast(err.message || "Could not disable push notifications.", "error");
+      }
+    },
+    async updateDailyReminder(patch) {
+      try {
+        const tz = (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC") || "UTC";
+        const nextPatch = { ...patch, timezone: tz };
+        await repo.updateProfile(nextPatch);
+        const updatedProfile = { ...state.profile, ...nextPatch };
+        setState({ profile: updatedProfile });
+        if (patch.daily_reminder_enabled === false) {
+          toast("Daily reminder turned off.");
+        } else {
+          const timeVal = updatedProfile.daily_reminder_time || "18:00";
+          const [hh, mm] = timeVal.split(":").map(Number);
+          const h12 = hh % 12 === 0 ? 12 : hh % 12;
+          const ampm = hh >= 12 ? "PM" : "AM";
+          toast(`Daily reminder set for ${h12}:${String(mm).padStart(2, "0")} ${ampm}.`);
+        }
+        renderActivePage();
+      } catch (err) {
+        toast(err.message || "Could not update daily reminder.", "error");
+      }
+    },
+    async sendTestReminder() {
+      try {
+        const res = await repo.sendTestReminder();
+        if (res?.demo) {
+          toast("Demo mode — live test pushes run when connected to Supabase.");
+        } else if ((res?.sent || 0) > 0) {
+          toast("Test notification sent!");
+        } else {
+          toast("No active push subscriptions found for this device.", "error");
+        }
+      } catch (err) {
+        toast(err.message || "Could not send test notification.", "error");
       }
     }
   };
@@ -328,6 +743,7 @@ function renderActivePage() {
     workout: () => renderWorkoutView(state, handlers),
     progress: () => renderProgressView(state, handlers),
     leaderboard: () => renderLeaderboardView(state, handlers),
+    chat: () => renderChatView(state, handlers),
     profile: () => renderProfileView(state, handlers)
   };
   (runRender[state.activePage] || runRender.home)();
@@ -388,9 +804,13 @@ async function loadAppData() {
 
     const targets = await runWeeklyProgressionCheck(todayStr, profile, rawTargets, logs);
     const suggestions = await repo.getPendingSuggestions();
-    const [leaderboard, groupSummary] = await Promise.all([
+    const [leaderboard, groupSummary, chatMembers, chatBundle, chatReadState, pushEnv] = await Promise.all([
       repo.getGroupLeaderboard(todayStr),
-      repo.getGroupSummary(todayStr)
+      repo.getGroupSummary(todayStr),
+      repo.getGroupMembers().catch(() => []),
+      repo.getChatMessages({ limit: 60 }).catch(() => ({ messages: [], replyTargets: [], reactions: [], pinnedMessages: [], hasMore: false })),
+      repo.getChatReadState().catch(() => ({ last_read_at: null })),
+      getPushEnvironment().catch(() => state.pushEnv)
     ]);
 
     const userStats = computeUserStats({
@@ -416,6 +836,12 @@ async function loadAppData() {
       ? repo.getPendingSyncCount()
       : 0;
 
+    const chatMessages = chatBundle.messages || [];
+    const unreadChatCount =
+      state.activePage === "chat"
+        ? 0
+        : computeUnreadCount(chatMessages, chatReadState?.last_read_at || null, profile?.id);
+
     setState({
       loading: false,
       todayStr,
@@ -430,12 +856,30 @@ async function loadAppData() {
       achievements,
       inviteCodes,
       userStats,
-      pendingSyncCount
+      pendingSyncCount,
+      chatMembers,
+      chatMessages,
+      chatReplyTargets: chatBundle.replyTargets || [],
+      chatReactions: chatBundle.reactions || [],
+      chatPinned: chatBundle.pinnedMessages || [],
+      chatHasMore: Boolean(chatBundle.hasMore),
+      chatReadAt: chatReadState?.last_read_at || null,
+      unreadChatCount,
+      pushEnv
     });
 
     updateChrome();
     renderOnboardingScreen(repo, state, { onComplete: loadAppData });
     renderActivePage();
+
+    ensureChatSubscription();
+    if (state.mode === "supabase" && pushEnv?.isSubscribed) {
+      syncExistingPushSubscription(repo);
+    }
+    if (state.activePage === "chat") {
+      scheduleMarkChatRead(250);
+    }
+    postSystemMilestonesIfNeeded(newlyUnlocked, groupSummary);
 
     if (newlyUnlocked.length > 0) {
       const firstDef = ACHIEVEMENT_DEFS.find((d) => d.key === newlyUnlocked[0]);
@@ -518,6 +962,12 @@ function bindGlobalListeners() {
   window.addEventListener("hashchange", () => {
     const page = parseHashPage();
     if (page !== state.activePage) navigate(page, { pushHash: false });
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state.activePage === "chat") {
+      scheduleMarkChatRead(200);
+    }
   });
 
   // Modal close handlers
