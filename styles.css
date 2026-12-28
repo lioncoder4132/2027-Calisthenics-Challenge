@@ -2181,9 +2181,30 @@ footer {
 }
 
 /* Chat Header & Push Popover */
-.chat-header-row {
+.chat-svg-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.chat-header {
+  margin-bottom: 16px;
+}
+
+.chat-title-bar {
+  display: flex;
   align-items: flex-end;
-  position: relative;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chat-title-copy {
+  min-width: 0;
+}
+
+.chat-header .subheading {
+  margin: 6px 0 0;
 }
 
 .chat-header-controls {
@@ -2191,6 +2212,26 @@ footer {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-shrink: 0;
+}
+
+.chat-alerts-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.chat-alerts-btn.alerts-on {
+  border-color: #35634a;
+  color: var(--mint);
+  background: #1b2f25;
+}
+
+.pin-glyph {
+  display: inline-flex;
+  color: var(--green);
+  flex-shrink: 0;
 }
 
 .push-popover {
@@ -2417,6 +2458,17 @@ footer {
 .chat-pinned-tag {
   font-size: 11px;
   color: var(--muted);
+}
+
+.chat-pinned-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.chat-pinned-tag .chat-svg-icon {
+  width: 12px;
+  height: 12px;
 }
 
 .chat-streak-pill {
@@ -2729,13 +2781,21 @@ footer {
 }
 
 .chat-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 0;
   background: transparent;
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 600;
-  padding: 3px 5px;
+  padding: 3px 6px;
   border-radius: 6px;
+}
+
+.chat-action-btn .chat-svg-icon {
+  width: 13px;
+  height: 13px;
 }
 
 .chat-action-btn:hover {
@@ -2953,9 +3013,19 @@ footer {
 }
 
 @media (max-width: 760px) {
+  #page-chat {
+    padding-top: 14px;
+  }
+  .chat-header {
+    margin-bottom: 12px;
+  }
+  .chat-header .subheading {
+    margin-top: 4px;
+    font-size: 13.5px;
+  }
   .chat-shell {
-    height: calc(100dvh - 210px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    min-height: 380px;
+    height: calc(100dvh - 236px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: 340px;
     max-height: none;
   }
   .chat-form textarea {
@@ -2968,12 +3038,12 @@ footer {
     padding: 12px;
   }
   .chat-header-controls {
-    width: 100%;
-    justify-content: flex-start;
+    width: auto;
+    flex-shrink: 0;
   }
   .push-popover {
-    left: 0;
-    right: auto;
+    right: 0;
+    left: auto;
   }
   .lightbox-close {
     top: 8px;

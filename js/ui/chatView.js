@@ -17,6 +17,14 @@ import {
 import { getInitial } from "../state.js";
 import { escapeHtml, openModal, toast } from "./components.js";
 
+const ICONS = {
+  bell: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+  bellOff: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`,
+  reply: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
+  pin: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`,
+  photo: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`
+};
+
 // Module-level ephemeral UI state (preserved cleanly across Realtime re-renders)
 const ui = {
   draftText: "",
@@ -362,7 +370,7 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
               return `
                 <div class="chat-pinned-row">
                   <button type="button" class="chat-pinned-jump" data-jump-msg="${escapeHtml(pm.id)}">
-                    <span class="pin-glyph" aria-hidden="true">📌</span>
+                    <span class="pin-glyph">${ICONS.pin}</span>
                     <strong>${escapeHtml(pName)}:</strong>
                     <span>${escapeHtml(getMessagePreviewText(pm))}</span>
                   </button>
@@ -462,7 +470,7 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
                   ${authorRole === "admin" ? `<span class="tag ok chat-role-pill">ADMIN</span>` : ""}
                   <time>${escapeHtml(formatChatTime(msg.created_at))}</time>
                   ${msg.edited_at ? `<span class="chat-edited">edited</span>` : ""}
-                  ${msg.is_pinned ? `<span class="chat-pinned-tag">📌 pinned</span>` : ""}
+                  ${msg.is_pinned ? `<span class="chat-pinned-tag">${ICONS.pin} pinned</span>` : ""}
                 </div>
 
                 <div class="chat-bubble">
@@ -475,7 +483,7 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
                 <div class="chat-msg-footer">
                   ${renderReactionsHtml(msg.id, msgReactions, myId, nameMap)}
                   <div class="chat-actions" aria-label="Message actions">
-                    <button type="button" class="chat-action-btn" data-reply-msg="${escapeHtml(msg.id)}" title="Reply">↩ Reply</button>
+                    <button type="button" class="chat-action-btn" data-reply-msg="${escapeHtml(msg.id)}" title="Reply">${ICONS.reply}<span>Reply</span></button>
                     ${canEdit ? `<button type="button" class="chat-action-btn" data-edit-msg="${escapeHtml(msg.id)}" title="Edit">Edit</button>` : ""}
                     ${isAdmin ? `<button type="button" class="chat-action-btn" data-pin-msg="${escapeHtml(msg.id)}" data-pin-next="${msg.is_pinned ? "false" : "true"}" title="${msg.is_pinned ? "Unpin" : "Pin"}">${msg.is_pinned ? "Unpin" : "Pin"}</button>` : ""}
                     ${canDelete ? `<button type="button" class="chat-action-btn danger" data-delete-msg="${escapeHtml(msg.id)}" title="Delete">Delete</button>` : ""}
@@ -548,18 +556,21 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
     : "";
 
   container.innerHTML = `
-    <div class="page-title-row chat-header-row">
-      <div>
-        <div class="eyebrow">THE GROUP</div>
-        <h1>Group <em>chat.</em></h1>
-        <p class="subheading">${(state.chatMembers || []).length || 1} members · Wins, form checks, and daily encouragement.</p>
+    <div class="chat-header">
+      <div class="chat-title-bar">
+        <div class="chat-title-copy">
+          <div class="eyebrow">THE GROUP</div>
+          <h1>Group <em>chat.</em></h1>
+        </div>
+        <div class="chat-header-controls">
+          <button type="button" class="secondary-button btn-sm chat-alerts-btn ${pushEnv.isSubscribed && pushMode !== "off" ? "alerts-on" : ""}" id="chat-push-bell" aria-expanded="${ui.showPushPopover ? "true" : "false"}">
+            ${pushMode === "off" ? ICONS.bellOff : ICONS.bell}
+            <span>${pushMode === "off" ? "Muted" : pushEnv.isSubscribed ? "Alerts on" : "Alerts"}</span>
+          </button>
+          ${pushPopoverHtml}
+        </div>
       </div>
-      <div class="chat-header-controls">
-        <button type="button" class="secondary-button btn-sm" id="chat-push-bell" aria-expanded="${ui.showPushPopover ? "true" : "false"}">
-          ${pushMode === "off" ? "🔕 Muted" : pushEnv.isSubscribed ? "🔔 Push on" : "🔔 Notify"}
-        </button>
-        ${pushPopoverHtml}
-      </div>
+      <p class="subheading">${(state.chatMembers || []).length || 1} members · Wins, form checks, and daily encouragement.</p>
     </div>
 
     ${
@@ -590,7 +601,7 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
         <form id="chat-form" class="chat-form">
           <input type="file" id="chat-file-input" accept="image/*" hidden>
           <button type="button" class="chat-icon-btn" id="chat-attach-btn" title="Attach photo" aria-label="Attach photo" ${isOfflineLive || ui.editingId ? "disabled" : ""}>
-            <span aria-hidden="true">＋</span>
+            ${ICONS.photo}
           </button>
           <textarea
             id="chat-input"
