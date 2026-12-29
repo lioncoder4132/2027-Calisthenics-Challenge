@@ -430,7 +430,7 @@ export function scrollChatToBottom(smooth = false) {
   }
 }
 
-export function renderChatView(state, handlers, { forceScrollBottom = false } = {}) {
+export function renderChatView(state, handlers, { forceScrollBottom = false, preserveDomDraft = true } = {}) {
   const container = document.getElementById("page-chat");
   if (!container) return;
 
@@ -446,7 +446,7 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
   const hadInputFocus = document.activeElement === existingInput;
   const selStart = existingInput?.selectionStart ?? null;
   const selEnd = existingInput?.selectionEnd ?? null;
-  if (existingInput) {
+  if (preserveDomDraft && existingInput && !ui.sending) {
     ui.draftText = existingInput.value;
   }
 
@@ -754,8 +754,9 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
     autoResizeTextarea(textarea);
     if (hadInputFocus && !textarea.disabled) {
       textarea.focus();
-      if (selStart != null && selEnd != null) {
-        textarea.setSelectionRange(selStart, selEnd);
+      if (preserveDomDraft && selStart != null && selEnd != null) {
+        const len = textarea.value.length;
+        textarea.setSelectionRange(Math.min(selStart, len), Math.min(selEnd, len));
       }
     }
   }
@@ -922,7 +923,7 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
       ui.replyToId = null;
       ui.pendingAttachment = null;
       ui.draftText = msg.body || "";
-      renderChatView(state, handlers);
+      renderChatView(state, handlers, { preserveDomDraft: false });
       const inp = container.querySelector("#chat-input");
       if (inp) {
         inp.focus();
@@ -949,7 +950,7 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
     if (ui.editingId) ui.draftText = "";
     ui.editingId = null;
     ui.replyToId = null;
-    renderChatView(state, handlers);
+    renderChatView(state, handlers, { preserveDomDraft: false });
   });
 
   container.querySelector("#chat-remove-attach")?.addEventListener("click", () => {
@@ -1021,35 +1022,57 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
   container.querySelector("#chat-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (ui.sending) return;
-    const text = (textarea?.value || "").trim();
+    const liveInput = container.querySelector("#chat-input");
+    const text = (liveInput?.value ?? ui.draftText ?? "").trim();
     if (!text && !ui.pendingAttachment) return;
 
     const mentionedIds = extractMentionedUserIds(text, state.chatMembers);
+    const wasDesktop =
+      typeof window !== "undefined" && window.matchMedia("(min-width: 761px)").matches;
+    const hadFocusOnSend = document.activeElement === liveInput;
+    ui.draftText = liveInput?.value ?? ui.draftText;
     ui.sending = true;
-    renderChatView(state, handlers);
+    renderChatView(state, handlers, { preserveDomDraft: false });
 
+    let succeeded = false;
     try {
       if (ui.editingId) {
         const editId = ui.editingId;
-        await handlers.editChatMessage(editId, { body: text, mentioned_user_ids: mentionedIds });
-        ui.editingId = null;
-        ui.draftText = "";
+        const ok = await handlers.editChatMessage(editId, { body: text, mentioned_user_ids: mentionedIds });
+        succeeded = ok !== false;
+        if (succeeded) {
+          ui.editingId = null;
+          ui.draftText = "";
+          const curInput = container.querySelector("#chat-input");
+          if (curInput) curInput.value = "";
+        }
       } else {
-        await handlers.sendChatMessage({
+        const ok = await handlers.sendChatMessage({
           body: text || null,
           reply_to_id: ui.replyToId,
           mentioned_user_ids: mentionedIds,
           attachment_file: ui.pendingAttachment
         });
-        ui.replyToId = null;
-        ui.pendingAttachment = null;
-        ui.draftText = "";
-        ui.shouldScrollToBottom = true;
+        succeeded = ok !== false;
+        if (succeeded) {
+          ui.replyToId = null;
+          ui.pendingAttachment = null;
+          ui.draftText = "";
+          ui.shouldScrollToBottom = true;
+          const curInput = container.querySelector("#chat-input");
+          if (curInput) curInput.value = "";
+        }
       }
     } finally {
       ui.sending = false;
       ui.mentionQuery = null;
-      renderChatView(state, handlers, { forceScrollBottom: ui.shouldScrollToBottom });
+      renderChatView(state, handlers, {
+        forceScrollBottom: ui.shouldScrollToBottom,
+        preserveDomDraft: false
+      });
+      if (succeeded && wasDesktop && hadFocusOnSend) {
+        container.querySelector("#chat-input")?.focus();
+      }
     }
   });
 }

@@ -654,17 +654,25 @@ function buildHandlers() {
         if (saved) {
           upsertMessageInState(saved);
           scheduleMarkChatRead(100);
+          return true;
         }
+        return false;
       } catch (err) {
         toast(err.message || "Could not send message.", "error");
+        return false;
       }
     },
     async editChatMessage(messageId, payload) {
       try {
         const updated = await repo.editChatMessage(messageId, payload);
-        if (updated) upsertMessageInState(updated);
+        if (updated) {
+          upsertMessageInState(updated);
+          return true;
+        }
+        return false;
       } catch (err) {
         toast(err.message || "Could not edit message.", "error");
+        return false;
       }
     },
     deleteChatMessage(messageId, attachmentPath) {
