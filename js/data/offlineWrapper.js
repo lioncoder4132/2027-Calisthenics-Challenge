@@ -630,6 +630,72 @@ export function createOfflineWrapper(initialAdapter, { createAdapterFn = null } 
         throw new Error("Reconnect to the internet to send a test notification.");
       }
       return live.sendTestReminder();
+    },
+
+    // -------------------------------------------------------------------------
+    // Custom Exercises & Member Progress (offline read cache; mutations online)
+    // -------------------------------------------------------------------------
+    async getCustomExercises() {
+      return readWithCache("customExercises", (live) => live.getCustomExercises(), []);
+    },
+
+    async getGroupCustomExercises() {
+      return readWithCache("groupCustomExercises", (live) => live.getGroupCustomExercises(), []);
+    },
+
+    async createCustomExercise(payload) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Creating custom exercises requires an internet connection.");
+      }
+      const created = await live.createCustomExercise(payload);
+      store.snapshot.customExercises = [...(store.snapshot.customExercises || []), created];
+      persist();
+      return created;
+    },
+
+    async updateCustomExercise(id, patch) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Editing custom exercises requires an internet connection.");
+      }
+      const updated = await live.updateCustomExercise(id, patch);
+      store.snapshot.customExercises = (store.snapshot.customExercises || []).map((c) =>
+        c.id === id ? updated : c
+      );
+      persist();
+      return updated;
+    },
+
+    async archiveCustomExercise(id, isArchived = true) {
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (!live || !isBrowserOnline()) {
+        throw new Error("Updating custom exercises requires an internet connection.");
+      }
+      const updated = await live.archiveCustomExercise(id, isArchived);
+      store.snapshot.customExercises = (store.snapshot.customExercises || []).map((c) =>
+        c.id === id ? updated : c
+      );
+      persist();
+      return updated;
+    },
+
+    async getMemberProgress(targetUserId, asOfDate) {
+      if (!store.snapshot.memberProgressCache) store.snapshot.memberProgressCache = {};
+      const live = await ensureLiveAdapter().catch(() => null);
+      if (live && isBrowserOnline()) {
+        try {
+          const data = await live.getMemberProgress(targetUserId, asOfDate);
+          store.snapshot.memberProgressCache[targetUserId] = data;
+          persist();
+          return data;
+        } catch (err) {
+          if (!isNetworkError(err)) throw err;
+        }
+      }
+      const cached = store.snapshot.memberProgressCache[targetUserId];
+      if (cached) return cached;
+      throw new Error("Reconnect to load this member's progress.");
     }
   };
 }

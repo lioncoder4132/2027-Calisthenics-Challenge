@@ -8,17 +8,18 @@ import {
   computeUnreadCount,
   getMessagePreviewText
 } from "./domain/chat.js";
-import { ACHIEVEMENT_DEFS, CHALLENGE_START, EXERCISE_LIST } from "./domain/constants.js";
+import { ACHIEVEMENT_DEFS, CHALLENGE_START } from "./domain/constants.js";
 import { addDays, getChallengeWeek, getWeekBounds, toLocalDateString } from "./domain/dates.js";
+import { CUSTOM_EXERCISE_ICONS, getAllExercises } from "./domain/exercises.js";
 import { computeWeeklyProgression } from "./domain/progression.js";
 import { computeUserStats, evaluateMilestones } from "./domain/stats.js";
 import { disableWebPush, enableWebPush, getPushEnvironment, syncExistingPushSubscription } from "./push.js";
 import { getInitial, getTargetByKey, setState, state } from "./state.js";
 import { renderAuthScreen } from "./ui/authView.js";
 import { renderChatView } from "./ui/chatView.js";
-import { closeModal, openModal, renderLoadingSkeleton, toast } from "./ui/components.js";
+import { closeModal, escapeHtml, openModal, renderLoadingSkeleton, toast } from "./ui/components.js";
 import { renderHomeView } from "./ui/homeView.js";
-import { renderLeaderboardView } from "./ui/leaderboardView.js";
+import { renderLeaderboardView, renderMemberProgressModal } from "./ui/leaderboardView.js";
 import { openOnboardingWizard, renderOnboardingScreen } from "./ui/onboardingView.js";
 import { renderProfileView } from "./ui/profileView.js";
 import { renderProgressView } from "./ui/progressView.js";
@@ -39,6 +40,7 @@ let confirmCallback = null;
 let chatUnsubscribe = null;
 let subscribedGroupId = null;
 let markReadTimer = null;
+let selectedCustomIcon = CUSTOM_EXERCISE_ICONS[0];
 
 function parseHashPage() {
   const raw = (window.location.hash || "").replace(/^#/, "").split("&")[0].trim().toLowerCase();
@@ -321,41 +323,123 @@ async function syncNow({ silentIfEmpty = true } = {}) {
   }
 }
 
+function syncCustomExerciseFormUnitUI() {
+  const unit = document.getElementById("ce-unit")?.value === "seconds" ? "seconds" : "reps";
+  const isSec = unit === "seconds";
+  const valLabel = document.getElementById("ce-value-label");
+  const valInput = document.getElementById("ce-value");
+  const capInput = document.getElementById("ce-cap");
+  if (valLabel) valLabel.textContent = isSec ? "Target (sec / set)" : "Target (reps / set)";
+  if (valInput) {
+    valInput.min = isSec ? "5" : "1";
+    valInput.max = isSec ? "900" : "500";
+  }
+  if (capInput) {
+    capInput.min = isSec ? "5" : "1";
+    capInput.max = isSec ? "900" : "500";
+  }
+}
+
+function renderCustomIconPicker() {
+  const picker = document.getElementById("ce-icon-picker");
+  if (!picker) return;
+  picker.innerHTML = CUSTOM_EXERCISE_ICONS.map(
+    (ic) => `<button type="button" class="ce-icon-btn ${ic === selectedCustomIcon ? "active" : ""}" data-ce-icon="${escapeHtml(ic)}" aria-pressed="${ic === selectedCustomIcon ? "true" : "false"}">${escapeHtml(ic)}</button>`
+  ).join("");
+  picker.querySelectorAll("[data-ce-icon]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedCustomIcon = btn.dataset.ceIcon;
+      picker.querySelectorAll("[data-ce-icon]").forEach((el) => {
+        const active = el.dataset.ceIcon === selectedCustomIcon;
+        el.classList.toggle("active", active);
+        el.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    });
+  });
+}
+
+function openCustomExerciseModal(existing = null) {
+  const idEl = document.getElementById("ce-id");
+  const titleEl = document.getElementById("custom-exercise-modal-title");
+  const submitEl = document.getElementById("ce-submit-btn");
+  const labelEl = document.getElementById("ce-label");
+  const unitEl = document.getElementById("ce-unit");
+  const schedEl = document.getElementById("ce-schedule");
+  const valEl = document.getElementById("ce-value");
+  const setsEl = document.getElementById("ce-sets");
+  const capEl = document.getElementById("ce-cap");
+  if (!idEl || !labelEl || !unitEl || !schedEl || !valEl || !setsEl || !capEl) return;
+
+  if (existing) {
+    const t = getTargetByKey(existing.exercise_key);
+    idEl.value = existing.id;
+    titleEl.textContent = "Edit custom exercise";
+    submitEl.textContent = "Save changes →";
+    labelEl.value = existing.label || "";
+    unitEl.value = existing.unit === "seconds" ? "seconds" : "reps";
+    unitEl.disabled = true;
+    schedEl.value = existing.schedule || "strength";
+    selectedCustomIcon = existing.icon || CUSTOM_EXERCISE_ICONS[0];
+    valEl.value = t?.current_value ?? (unitEl.value === "seconds" ? 30 : 10);
+    setsEl.value = String(t?.current_sets ?? (schedEl.value === "daily" ? 1 : 3));
+    capEl.value = t?.max_cap ?? (unitEl.value === "seconds" ? 180 : 50);
+  } else {
+    idEl.value = "";
+    titleEl.textContent = "Add custom exercise";
+    submitEl.textContent = "Add exercise →";
+    labelEl.value = "";
+    unitEl.value = "reps";
+    unitEl.disabled = false;
+    schedEl.value = "strength";
+    selectedCustomIcon = CUSTOM_EXERCISE_ICONS[0];
+    valEl.value = "10";
+    setsEl.value = "3";
+    capEl.value = "50";
+  }
+
+  syncCustomExerciseFormUnitUI();
+  renderCustomIconPicker();
+  openModal("custom-exercise-modal", "#ce-label");
+}
+
 function openTargetsModal() {
   const fieldsEl = document.getElementById("targets-modal-fields");
   if (!fieldsEl) return;
 
-  fieldsEl.innerHTML = EXERCISE_LIST.map((ex) => {
-    const t = getTargetByKey(ex.key);
-    const val = t?.current_value ?? ex.defaultTarget;
-    const sets = t?.current_sets ?? ex.defaultSets;
-    const cap = t?.max_cap ?? ex.defaultCap;
-    return `
-      <div class="target-edit-group">
-        <strong style="font-size:14px">${ex.label}</strong>
-        <label>
-          <span>Target (${ex.valueLabel})</span>
-          <input type="number" id="modal-val-${ex.key}" min="${ex.minValue}" max="${ex.maxInput}" value="${val}" required>
-        </label>
-        ${
-          ex.isDaily
-            ? ""
-            : `
+  const editableExercises = getAllExercises(state.customExercises, { includeArchived: false });
+  fieldsEl.innerHTML = editableExercises
+    .map((ex) => {
+      const t = getTargetByKey(ex.key);
+      const val = t?.current_value ?? ex.defaultTarget;
+      const sets = t?.current_sets ?? ex.defaultSets;
+      const cap = t?.max_cap ?? ex.defaultCap;
+      return `
+        <div class="target-edit-group">
+          <strong style="font-size:14px">${escapeHtml(ex.label)}${ex.isCustom ? ` <span class="tag custom" style="margin-left:6px;vertical-align:middle">CUSTOM</span>` : ""}</strong>
           <label>
-            <span>Sets per session</span>
-            <select id="modal-sets-${ex.key}">
-              ${[1, 2, 3, 4, 5].map((s) => `<option value="${s}" ${sets === s ? "selected" : ""}>${s} ${s === 1 ? "set" : "sets"}</option>`).join("")}
-            </select>
-          </label>`
-        }
-        <label>
-          <span>Max progression cap</span>
-          <input type="number" id="modal-cap-${ex.key}" min="${ex.minValue}" max="${ex.maxInput}" value="${cap}" required>
-        </label>
-      </div>`;
-  }).join("");
+            <span>Target (${escapeHtml(ex.valueLabel)})</span>
+            <input type="number" id="modal-val-${escapeHtml(ex.key)}" min="${ex.minValue}" max="${ex.maxInput}" value="${val}" required>
+          </label>
+          ${
+            ex.key === "pushups"
+              ? ""
+              : `
+            <label>
+              <span>Sets per session</span>
+              <select id="modal-sets-${escapeHtml(ex.key)}">
+                ${[1, 2, 3, 4, 5].map((s) => `<option value="${s}" ${sets === s ? "selected" : ""}>${s} ${s === 1 ? "set" : "sets"}</option>`).join("")}
+              </select>
+            </label>`
+          }
+          <label>
+            <span>Max progression cap</span>
+            <input type="number" id="modal-cap-${escapeHtml(ex.key)}" min="${ex.minValue}" max="${ex.maxInput}" value="${cap}" required>
+          </label>
+        </div>`;
+    })
+    .join("");
 
-  openModal("targets-modal", `#modal-val-${EXERCISE_LIST[0].key}`);
+  openModal("targets-modal", `#modal-val-${editableExercises[0].key}`);
 }
 
 function askConfirm(title, body, onOk) {
@@ -368,6 +452,42 @@ function askConfirm(title, body, onOk) {
 function buildHandlers() {
   return {
     openTargetsModal,
+    openCustomExerciseModal,
+    async archiveCustomExercise(id, isArchived = true) {
+      const target = (state.customExercises || []).find((c) => c.id === id);
+      const run = async () => {
+        try {
+          await repo.archiveCustomExercise(id, isArchived);
+          toast(isArchived ? "Custom exercise archived (past logs kept)." : "Custom exercise restored.");
+          await loadAppData();
+        } catch (err) {
+          toast(err.message || "Could not update custom exercise.", "error");
+        }
+      };
+      if (isArchived && target) {
+        askConfirm(
+          `Archive "${target.label}"?`,
+          "It will be hidden from your active routine, but all past logs and PRs stay preserved. You can restore it anytime from Profile.",
+          run
+        );
+      } else {
+        await run();
+      }
+    },
+    async openMemberProgress(userId) {
+      const memberRow = (state.leaderboard || []).find((r) => r.user_id === userId) || null;
+      renderMemberProgressModal(memberRow, null, { loading: true });
+      openModal("member-progress-modal");
+      try {
+        const data = await repo.getMemberProgress(userId, state.todayStr);
+        renderMemberProgressModal(memberRow, data, { loading: false });
+      } catch (err) {
+        renderMemberProgressModal(memberRow, null, {
+          loading: false,
+          error: err.message || "Could not load member progress."
+        });
+      }
+    },
     syncNow: () => syncNow({ silentIfEmpty: false }),
     openOnboardingWizard() {
       openOnboardingWizard(state);
@@ -759,20 +879,27 @@ function renderActivePage() {
   }
 }
 
-async function runWeeklyProgressionCheck(todayStr, profile, targets, logs) {
+async function runWeeklyProgressionCheck(todayStr, profile, targets, logs, customExercises = []) {
   if (!profile || !targets || targets.length === 0) return targets;
   // Evaluate the most recently completed ISO week only when it ends on or after Jan 1, 2027
   const prevWeekDay = addDays(todayStr, -7);
   const completedBounds = getWeekBounds(prevWeekDay);
   if (completedBounds.end < CHALLENGE_START) return targets;
 
-  const needsEval = targets.some((t) => t.last_evaluated_week !== completedBounds.weekKey);
+  const needsEval = targets.some((t) => {
+    const isArchivedCustom = (customExercises || []).some(
+      (c) => c.exercise_key === t.exercise_key && c.is_archived
+    );
+    if (isArchivedCustom) return false;
+    return t.last_evaluated_week !== completedBounds.weekKey;
+  });
   if (!needsEval) return targets;
 
   const challengeWeek = getChallengeWeek(completedBounds.end);
   const result = computeWeeklyProgression({
     targets,
     logs,
+    customExercises,
     completedWeekKey: completedBounds.weekKey,
     completedWeekDates: completedBounds.dates,
     challengeWeek,
@@ -795,19 +922,21 @@ async function loadAppData() {
     setState({ loading: true, error: null });
     const todayStr = toLocalDateString();
 
-    const [profile, group, rawTargets, targetHistory, logs] = await Promise.all([
+    const [profile, group, rawTargets, targetHistory, logs, customExercises] = await Promise.all([
       repo.getProfile(),
       repo.getGroupMembership(),
       repo.getTargets(),
       repo.getTargetHistory(),
-      repo.getWorkoutLogs()
+      repo.getWorkoutLogs(),
+      repo.getCustomExercises().catch(() => [])
     ]);
 
-    const targets = await runWeeklyProgressionCheck(todayStr, profile, rawTargets, logs);
+    const targets = await runWeeklyProgressionCheck(todayStr, profile, rawTargets, logs, customExercises);
     const suggestions = await repo.getPendingSuggestions();
-    const [leaderboard, groupSummary, chatMembers, chatBundle, chatReadState, pushEnv] = await Promise.all([
+    const [leaderboard, groupSummary, groupCustomExercises, chatMembers, chatBundle, chatReadState, pushEnv] = await Promise.all([
       repo.getGroupLeaderboard(todayStr),
       repo.getGroupSummary(todayStr),
+      repo.getGroupCustomExercises().catch(() => []),
       repo.getGroupMembers().catch(() => []),
       repo.getChatMessages({ limit: 60 }).catch(() => ({ messages: [], replyTargets: [], reactions: [], pinnedMessages: [], hasMore: false })),
       repo.getChatReadState().catch(() => ({ last_read_at: null })),
@@ -852,6 +981,8 @@ async function loadAppData() {
       targetHistory,
       logs,
       suggestions,
+      customExercises,
+      groupCustomExercises,
       leaderboard,
       groupSummary,
       achievements,
@@ -997,13 +1128,14 @@ function bindGlobalListeners() {
     }
   });
 
-  // Edit Targets modal submit
+  // Edit Targets modal submit (core 4 + active custom exercises)
   document.getElementById("targets-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      const updates = EXERCISE_LIST.map((ex) => {
+      const editableExercises = getAllExercises(state.customExercises, { includeArchived: false });
+      const updates = editableExercises.map((ex) => {
         const val = Math.max(ex.minValue, Math.round(Number(document.getElementById(`modal-val-${ex.key}`).value) || ex.defaultTarget));
-        const sets = ex.isDaily
+        const sets = ex.key === "pushups"
           ? 1
           : Math.max(1, Math.min(5, Number(document.getElementById(`modal-sets-${ex.key}`).value) || ex.defaultSets));
         const cap = Math.max(val, Math.round(Number(document.getElementById(`modal-cap-${ex.key}`).value) || ex.defaultCap));
@@ -1023,6 +1155,75 @@ function bindGlobalListeners() {
       await loadAppData();
     } catch (err) {
       toast(err.message || "Could not save targets.", "error");
+    }
+  });
+
+  // Add / Edit Custom Exercise modal events
+  document.getElementById("ce-unit")?.addEventListener("change", () => {
+    const unit = document.getElementById("ce-unit")?.value;
+    const valEl = document.getElementById("ce-value");
+    const capEl = document.getElementById("ce-cap");
+    if (unit === "seconds") {
+      if (valEl && Number(valEl.value) === 10) valEl.value = "30";
+      if (capEl && Number(capEl.value) === 50) capEl.value = "180";
+    } else {
+      if (valEl && Number(valEl.value) === 30) valEl.value = "10";
+      if (capEl && Number(capEl.value) === 180) capEl.value = "50";
+    }
+    syncCustomExerciseFormUnitUI();
+  });
+
+  document.getElementById("ce-schedule")?.addEventListener("change", () => {
+    const id = document.getElementById("ce-id")?.value;
+    if (id) return; // Don't overwrite sets when editing an existing exercise
+    const sched = document.getElementById("ce-schedule")?.value;
+    const setsEl = document.getElementById("ce-sets");
+    if (setsEl) setsEl.value = sched === "daily" ? "1" : "3";
+  });
+
+  document.getElementById("custom-exercise-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const submitBtn = document.getElementById("ce-submit-btn");
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const id = document.getElementById("ce-id").value.trim();
+      const label = document.getElementById("ce-label").value.trim();
+      const unit = document.getElementById("ce-unit").value;
+      const schedule = document.getElementById("ce-schedule").value;
+      const value = Number(document.getElementById("ce-value").value);
+      const sets = Number(document.getElementById("ce-sets").value);
+      const cap = Number(document.getElementById("ce-cap").value);
+
+      if (id) {
+        await repo.updateCustomExercise(id, {
+          label,
+          schedule,
+          icon: selectedCustomIcon,
+          current_value: value,
+          current_sets: sets,
+          max_cap: cap,
+          effectiveDate: state.todayStr
+        });
+        toast("Custom exercise updated.");
+      } else {
+        await repo.createCustomExercise({
+          label,
+          unit,
+          schedule,
+          icon: selectedCustomIcon,
+          starting_value: value,
+          starting_sets: sets,
+          max_cap: cap,
+          effectiveDate: state.todayStr
+        });
+        toast(`Added "${label}" to your routine!`);
+      }
+      closeModal("custom-exercise-modal");
+      await loadAppData();
+    } catch (err) {
+      toast(err.message || "Could not save custom exercise.", "error");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 }

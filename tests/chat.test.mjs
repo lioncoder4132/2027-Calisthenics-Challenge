@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildAchievementSharePayload,
+  buildReactionDetails,
   buildWorkoutSharePayload,
   computeUnreadCount,
   extractMentionedUserIds,
@@ -110,5 +111,53 @@ describe("chat domain module", () => {
     });
     assert.equal(share.message_type, "achievement_share");
     assert.equal(share.metadata.title, "First Week Strong");
+  });
+
+  it("builds iMessage-style reaction details with tabs, counts, and self-first ordering", () => {
+    const rx = [
+      { message_id: "m1", user_id: "u1", emoji: "🔥", created_at: "2027-01-05T10:00:00Z" },
+      { message_id: "m1", user_id: "u2", emoji: "💪", created_at: "2027-01-05T10:05:00Z" },
+      { message_id: "m1", user_id: "me", emoji: "🔥", created_at: "2027-01-05T09:00:00Z" }
+    ];
+    const names = new Map([["u1", "Alex"], ["u2", "Maya"], ["me", "Benaiah"]]);
+    const details = buildReactionDetails(rx, "me", names);
+
+    assert.equal(details.totalCount, 3);
+    assert.deepEqual(details.tabs, [
+      { key: "all", label: "All", emoji: null, count: 3 },
+      { key: "🔥", label: "🔥", emoji: "🔥", count: 2, reactedByMe: true },
+      { key: "💪", label: "💪", emoji: "💪", count: 1, reactedByMe: false }
+    ]);
+    assert.equal(details.entries[0].isMe, true);
+    assert.equal(details.entries[0].name, "Benaiah");
+    assert.equal(details.entries[1].name, "Maya");
+    assert.equal(details.entries[2].name, "Alex");
+  });
+
+  it("builds custom workout share payloads with sec/reps units and without leaking note", () => {
+    const log = {
+      log_date: "2027-01-04",
+      exercise_key: "custom_dead_hang",
+      status: "completed",
+      set_values: [45, 45, 45],
+      total_volume: 135,
+      is_deload: false,
+      is_practice: false,
+      note: "PRIVATE GRIP NOTE"
+    };
+    const meta = {
+      key: "custom_dead_hang",
+      label: "Dead hang",
+      unitType: "seconds",
+      unitShort: "sec",
+      icon: "◆",
+      style: "custom",
+      isCustom: true
+    };
+    const share = buildWorkoutSharePayload(log, meta);
+    assert.equal(share.metadata.unit, "sec");
+    assert.equal(share.metadata.is_custom, true);
+    assert.equal(JSON.stringify(share).includes("PRIVATE GRIP NOTE"), false);
+    assert.match(share.body, /135 sec/);
   });
 });

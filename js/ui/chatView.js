@@ -2,12 +2,14 @@
 // compressed photo uploads, workout/achievement share cards, pinned banner, and push popover.
 
 import {
+  buildReactionDetails,
   compressChatImage,
   EXTENDED_REACTIONS,
   extractMentionedUserIds,
   filterVisibleMessages,
   formatChatDayLabel,
   formatChatTime,
+  formatRelativeTime,
   getMessagePreviewText,
   groupReactionsByEmoji,
   MAX_CHAT_BODY_LENGTH,
@@ -22,7 +24,8 @@ const ICONS = {
   bellOff: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`,
   reply: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
   pin: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`,
-  photo: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`
+  photo: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`,
+  users: `<svg class="chat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`
 };
 
 // Module-level ephemeral UI state (preserved cleanly across Realtime re-renders)
@@ -34,6 +37,8 @@ const ui = {
   sending: false,
   reactionPickerFor: null,
   reactionPickerExpanded: false,
+  reactionDetailsMsgId: null,
+  reactionDetailsTab: "all",
   showAllPinned: false,
   showPushPopover: false,
   mentionQuery: null,
@@ -176,12 +181,113 @@ function renderReactionsHtml(msgId, msgReactions, myId, nameMap) {
       </div>`
     : "";
 
+  const totalReactions = (msgReactions || []).filter((r) => r?.emoji).length;
+  const whoBtnHtml = totalReactions > 0
+    ? `<button type="button" class="reaction-who-btn" data-rx-details-msg="${escapeHtml(msgId)}" aria-label="See who reacted (${totalReactions} total)" title="See who reacted">${ICONS.users}<span>${totalReactions}</span></button>`
+    : "";
+
   return `
     <div class="chat-reactions">
       ${pillsHtml}
+      ${whoBtnHtml}
       <button type="button" class="reaction-add-btn" data-rx-toggle="${escapeHtml(msgId)}" aria-label="Add reaction">+</button>
       ${pickerHtml}
     </div>`;
+}
+
+function renderReactionDetailsModal(state, handlers) {
+  const modal = document.getElementById("reaction-details-modal");
+  const subtitleEl = document.getElementById("reaction-details-subtitle");
+  const tabsEl = document.getElementById("reaction-details-tabs");
+  const listEl = document.getElementById("reaction-details-list");
+  if (!modal || !tabsEl || !listEl || !ui.reactionDetailsMsgId) return;
+
+  const { nameMap } = getMemberMaps(state);
+  const myId = state.profile?.id;
+  const msg = findMessageById(state, ui.reactionDetailsMsgId);
+  const msgReactions = (state.chatReactions || []).filter((r) => r.message_id === ui.reactionDetailsMsgId);
+  const details = buildReactionDetails(msgReactions, myId, nameMap);
+
+  if (subtitleEl) {
+    const preview = msg ? getMessagePreviewText(msg) : "";
+    subtitleEl.textContent = preview ? `"${preview.slice(0, 80)}${preview.length > 80 ? "…" : ""}"` : "";
+  }
+
+  // Fallback to "all" if the selected emoji tab no longer has any reactions
+  if (
+    ui.reactionDetailsTab !== "all" &&
+    !details.tabs.some((t) => t.key === ui.reactionDetailsTab)
+  ) {
+    ui.reactionDetailsTab = "all";
+  }
+
+  tabsEl.innerHTML = details.tabs
+    .map(
+      (t) => `
+      <button type="button"
+        role="tab"
+        aria-selected="${ui.reactionDetailsTab === t.key ? "true" : "false"}"
+        class="rx-tab-btn ${ui.reactionDetailsTab === t.key ? "active" : ""}"
+        data-rx-tab="${escapeHtml(t.key)}">
+        <span>${escapeHtml(t.label)}</span>
+        <b>${t.count}</b>
+      </button>`
+    )
+    .join("");
+
+  const filtered =
+    ui.reactionDetailsTab === "all"
+      ? details.entries
+      : details.entries.filter((e) => e.emoji === ui.reactionDetailsTab);
+
+  listEl.innerHTML = filtered.length
+    ? filtered
+        .map(
+          (entry) => `
+        <div class="rx-detail-row ${entry.isMe ? "me" : ""}">
+          <span class="chat-avatar sm">${escapeHtml(getInitial(entry.name))}</span>
+          <div class="rx-detail-copy">
+            <strong>
+              ${escapeHtml(entry.name)}
+              ${entry.isMe ? `<span class="tag ok rx-you-tag">YOU</span>` : ""}
+            </strong>
+            ${entry.created_at ? `<time>${escapeHtml(formatRelativeTime(entry.created_at))}</time>` : ""}
+          </div>
+          <span class="rx-detail-emoji" aria-hidden="true">${escapeHtml(entry.emoji)}</span>
+          ${
+            entry.isMe
+              ? `<button type="button" class="chat-mini-link rx-remove-btn" data-rx-remove-emoji="${escapeHtml(entry.emoji)}">Remove</button>`
+              : ""
+          }
+        </div>`
+        )
+        .join("")
+    : `<div class="empty-state" style="padding:20px 12px"><strong>No reactions yet</strong>Tap + on the message to add one.</div>`;
+
+  tabsEl.querySelectorAll("[data-rx-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ui.reactionDetailsTab = btn.dataset.rxTab;
+      renderReactionDetailsModal(state, handlers);
+    });
+  });
+
+  listEl.querySelectorAll("[data-rx-remove-emoji]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const emoji = btn.dataset.rxRemoveEmoji;
+      btn.disabled = true;
+      await handlers.toggleChatReaction(ui.reactionDetailsMsgId, emoji, true);
+      if (modal.classList.contains("open")) {
+        renderReactionDetailsModal(state, handlers);
+      }
+    });
+  });
+}
+
+function openReactionDetails(msgId, initialTab, state, handlers) {
+  ui.reactionDetailsMsgId = msgId;
+  ui.reactionDetailsTab = initialTab || "all";
+  renderReactionDetailsModal(state, handlers);
+  openModal("reaction-details-modal");
 }
 
 function hydrateAttachments(container, state, handlers) {
@@ -722,15 +828,81 @@ export function renderChatView(state, handlers, { forceScrollBottom = false } = 
   });
 
   container.querySelectorAll("[data-rx-msg]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const msgId = btn.dataset.rxMsg;
-      const emoji = btn.dataset.rxEmoji;
-      const currentlyActive = btn.dataset.rxActive === "true";
+    const msgId = btn.dataset.rxMsg;
+    const emoji = btn.dataset.rxEmoji;
+    const currentlyActive = btn.dataset.rxActive === "true";
+    const isPill = btn.classList.contains("reaction-pill");
+
+    let pressTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let longPressFired = false;
+
+    const clearPress = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    };
+
+    if (isPill) {
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.button === 2) return;
+        longPressFired = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        clearPress();
+        pressTimer = setTimeout(() => {
+          longPressFired = true;
+          openReactionDetails(msgId, emoji, state, handlers);
+        }, 420);
+      });
+
+      btn.addEventListener("pointermove", (e) => {
+        if (!pressTimer) return;
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+          clearPress();
+        }
+      });
+
+      btn.addEventListener("pointerup", clearPress);
+      btn.addEventListener("pointercancel", clearPress);
+      btn.addEventListener("pointerleave", clearPress);
+
+      btn.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        clearPress();
+        openReactionDetails(msgId, emoji, state, handlers);
+      });
+    }
+
+    btn.addEventListener("click", async (e) => {
+      if (longPressFired) {
+        e.preventDefault();
+        e.stopPropagation();
+        longPressFired = false;
+        return;
+      }
       ui.reactionPickerFor = null;
       ui.reactionPickerExpanded = false;
       await handlers.toggleChatReaction(msgId, emoji, currentlyActive);
     });
   });
+
+  container.querySelectorAll("[data-rx-details-msg]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openReactionDetails(btn.dataset.rxDetailsMsg, "all", state, handlers);
+    });
+  });
+
+  // Live-sync open Reaction Details modal on Realtime updates
+  if (
+    ui.reactionDetailsMsgId &&
+    document.getElementById("reaction-details-modal")?.classList.contains("open")
+  ) {
+    renderReactionDetailsModal(state, handlers);
+  }
 
   // Message actions
   container.querySelectorAll("[data-reply-msg]").forEach((btn) => {

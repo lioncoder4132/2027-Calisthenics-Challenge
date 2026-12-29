@@ -179,6 +179,58 @@ export function groupReactionsByEmoji(reactions, currentUserId, memberNameMap = 
   return [...map.values()];
 }
 
+/**
+ * Builds detailed reaction sheet payload for a message (iMessage-style tabs + sorted entries).
+ */
+export function buildReactionDetails(reactions, currentUserId, memberNameMap = new Map()) {
+  if (!Array.isArray(reactions) || reactions.length === 0) {
+    return {
+      totalCount: 0,
+      tabs: [{ key: "all", label: "All", emoji: null, count: 0 }],
+      entries: []
+    };
+  }
+
+  const grouped = groupReactionsByEmoji(reactions, currentUserId, memberNameMap);
+  const valid = reactions.filter((r) => r?.emoji);
+  const totalCount = valid.length;
+
+  const tabs = [
+    { key: "all", label: "All", emoji: null, count: totalCount },
+    ...grouped.map((g) => ({
+      key: g.emoji,
+      label: g.emoji,
+      emoji: g.emoji,
+      count: g.count,
+      reactedByMe: g.reactedByMe
+    }))
+  ];
+
+  const entries = valid
+    .map((r) => {
+      const isMe = r.user_id === currentUserId;
+      const rawName = memberNameMap instanceof Map
+        ? memberNameMap.get(r.user_id)
+        : memberNameMap?.[r.user_id];
+      return {
+        user_id: r.user_id,
+        name: isMe ? rawName || "You" : rawName || "Member",
+        isMe,
+        emoji: r.emoji,
+        created_at: r.created_at || null
+      };
+    })
+    .sort((a, b) => {
+      if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
+      const aMs = a.created_at ? Date.parse(a.created_at) || 0 : 0;
+      const bMs = b.created_at ? Date.parse(b.created_at) || 0 : 0;
+      if (bMs !== aMs) return bMs - aMs;
+      return a.name.localeCompare(b.name);
+    });
+
+  return { totalCount, tabs, entries };
+}
+
 export function formatChatTime(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -245,7 +297,9 @@ export function getMessagePreviewText(msg) {
  * IMPORTANT: Never includes `log.note` because workout notes are strictly private.
  */
 export function buildWorkoutSharePayload(log, exerciseMeta) {
-  const unit = exerciseMeta?.key === "plank" ? "sec" : "reps";
+  const unit =
+    exerciseMeta?.unitShort ||
+    (exerciseMeta?.unitType === "seconds" || exerciseMeta?.key === "plank" ? "sec" : "reps");
   const sets = Array.isArray(log.set_values) ? log.set_values.map((v) => Number(v) || 0) : [];
   const totalVolume = Number(log.total_volume) || sets.reduce((a, b) => a + b, 0);
   const label = exerciseMeta?.label || log.exercise_key;
@@ -271,7 +325,8 @@ export function buildWorkoutSharePayload(log, exerciseMeta) {
       total_volume: totalVolume,
       unit,
       is_deload: Boolean(log.is_deload),
-      is_practice: Boolean(log.is_practice)
+      is_practice: Boolean(log.is_practice),
+      is_custom: Boolean(exerciseMeta?.isCustom)
     }
   };
 }

@@ -1,6 +1,7 @@
 // Profile, Progression Settings, Account Controls & Admin Invite Code Management.
 
 import { DEFAULT_STRENGTH_DAYS, EXERCISE_LIST, WEEKDAYS } from "../domain/constants.js";
+import { MAX_CUSTOM_EXERCISES, normalizeCustomExercise } from "../domain/exercises.js";
 import { getTargetByKey } from "../state.js";
 import { escapeHtml, toast } from "./components.js";
 
@@ -31,6 +32,78 @@ export function renderProfileView(state, handlers) {
         <strong>${cur}</strong>
       </div>`;
   }).join("");
+
+  const allCustom = state.customExercises || [];
+  const activeCustom = allCustom.filter((c) => !c.is_archived);
+  const archivedCustom = allCustom.filter((c) => c.is_archived);
+
+  const customExercisesHtml = `
+    <section class="panel" style="margin-top:16px">
+      <div class="panel-heading">
+        <div>
+          <h3>Custom exercises</h3>
+          <p>${activeCustom.length} of ${MAX_CUSTOM_EXERCISES} active · Visible to your group, isolated from Leaderboard scores</p>
+        </div>
+        <button type="button" class="primary-button btn-sm" id="prof-add-custom" ${activeCustom.length >= MAX_CUSTOM_EXERCISES ? "disabled" : ""}>+ Add exercise</button>
+      </div>
+
+      ${
+        activeCustom.length
+          ? `<div class="custom-manage-list">
+              ${activeCustom
+                .map((row) => {
+                  const ex = normalizeCustomExercise(row);
+                  const t = getTargetByKey(ex.key);
+                  const cur = t
+                    ? `${t.current_sets}×${t.current_value} ${ex.unitShort}`
+                    : `${ex.defaultSets}×${ex.defaultTarget} ${ex.unitShort}`;
+                  return `
+                    <div class="custom-manage-row">
+                      <div class="custom-manage-left">
+                        <span class="exercise-icon custom">${escapeHtml(ex.icon)}</span>
+                        <div style="min-width:0">
+                          <strong>${escapeHtml(ex.label)}</strong>
+                          <small>${escapeHtml(ex.frequency)} · Target: ${escapeHtml(cur)} · Cap: ${t?.max_cap ?? ex.defaultCap}</small>
+                        </div>
+                      </div>
+                      <div class="custom-manage-actions">
+                        <button type="button" class="secondary-button btn-sm" data-edit-custom="${escapeHtml(row.id)}">Edit</button>
+                        <button type="button" class="danger-button btn-sm" data-archive-custom="${escapeHtml(row.id)}">Archive</button>
+                      </div>
+                    </div>`;
+                })
+                .join("")}
+            </div>`
+          : `<div class="empty-state" style="padding:18px 12px"><strong>No custom exercises yet</strong>Add personal moves like L-sit holds, dead hangs, or pistol squats.</div>`
+      }
+
+      ${
+        archivedCustom.length
+          ? `
+        <div class="custom-archived-wrap">
+          <div class="pill-label" style="margin-top:14px">Archived (${archivedCustom.length})</div>
+          <div class="custom-manage-list">
+            ${archivedCustom
+              .map((row) => {
+                const ex = normalizeCustomExercise(row);
+                return `
+                  <div class="custom-manage-row archived">
+                    <div class="custom-manage-left">
+                      <span class="exercise-icon custom" style="opacity:0.55">${escapeHtml(ex.icon)}</span>
+                      <div style="min-width:0">
+                        <strong>${escapeHtml(ex.label)}</strong>
+                        <small>${escapeHtml(ex.unitType)} · Archived (past logs kept)</small>
+                      </div>
+                    </div>
+                    <button type="button" class="secondary-button btn-sm" data-restore-custom="${escapeHtml(row.id)}">Restore</button>
+                  </div>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+          : ""
+      }
+    </section>`;
 
   const adminPanelHtml = isAdmin
     ? `
@@ -135,6 +208,7 @@ export function renderProfileView(state, handlers) {
       </section>
     </div>
 
+    ${customExercisesHtml}
     ${adminPanelHtml}
 
     <section class="panel" style="margin-top:16px">
@@ -267,6 +341,26 @@ export function renderProfileView(state, handlers) {
 
   container.querySelector("#prof-edit-targets")?.addEventListener("click", handlers.openTargetsModal);
   container.querySelector("#prof-run-wizard")?.addEventListener("click", handlers.openOnboardingWizard);
+  container.querySelector("#prof-add-custom")?.addEventListener("click", () => handlers.openCustomExerciseModal(null));
+
+  container.querySelectorAll("[data-edit-custom]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const found = (state.customExercises || []).find((c) => c.id === btn.dataset.editCustom);
+      if (found) handlers.openCustomExerciseModal(found);
+    });
+  });
+
+  container.querySelectorAll("[data-archive-custom]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      handlers.archiveCustomExercise(btn.dataset.archiveCustom, true);
+    });
+  });
+
+  container.querySelectorAll("[data-restore-custom]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      handlers.archiveCustomExercise(btn.dataset.restoreCustom, false);
+    });
+  });
 
   container.querySelector("#pref-deload")?.addEventListener("change", (e) => {
     handlers.saveProfile({ deload_enabled: e.target.checked });

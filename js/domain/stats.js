@@ -46,15 +46,20 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
   const activeDates = new Set();
 
   const personalBests = {};
+  const exerciseTotals = {};
   for (const key of EXERCISE_KEYS) {
     personalBests[key] = 0;
+    exerciseTotals[key] = 0;
   }
 
   for (const log of official) {
     const isCounted = log.status === "completed" || log.status === "reduced";
     if (isCounted) {
-      activeDates.add(log.log_date);
       const vol = Number(log.total_volume) || 0;
+      const isCore = EXERCISE_KEYS.includes(log.exercise_key);
+      if (isCore) {
+        activeDates.add(log.log_date);
+      }
       if (log.exercise_key === "pushups") total_pushups += vol;
       if (log.exercise_key === "pullups") total_pullups += vol;
       if (log.exercise_key === "dips") total_dips += vol;
@@ -62,6 +67,8 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
       if (STRENGTH_EXERCISE_KEYS.includes(log.exercise_key)) {
         strengthDates.add(log.log_date);
       }
+
+      exerciseTotals[log.exercise_key] = (exerciseTotals[log.exercise_key] || 0) + vol;
 
       const maxSet = Array.isArray(log.set_values) && log.set_values.length > 0
         ? Math.max(...log.set_values.map((n) => Number(n) || 0))
@@ -73,7 +80,8 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
   }
 
   // Verified improvement %: compare highest *completed* target_value_at_log vs starting_value
-  const targetList = targets || [];
+  // Strictly isolated to core 4 exercises so custom exercises never skew official standings.
+  const targetList = (targets || []).filter((t) => EXERCISE_KEYS.includes(t.exercise_key));
   let improvementSum = 0;
   let improvementCount = 0;
   const verifiedMaxByExercise = {};
@@ -113,7 +121,8 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
       total_dips,
       total_plank_seconds,
       completed_strength_sessions: strengthDates.size,
-      personal_bests: personalBests
+      personal_bests: personalBests,
+      exercise_totals: exerciseTotals
     };
   }
 
@@ -251,7 +260,8 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
     total_dips,
     total_plank_seconds,
     completed_strength_sessions: strengthDates.size,
-    personal_bests: personalBests
+    personal_bests: personalBests,
+    exercise_totals: exerciseTotals
   };
 }
 

@@ -153,4 +153,43 @@ describe("progression domain module", () => {
     assert.equal(ease.updatedTarget.current_value, 9);
     assert.equal(ease.historyEntry.reason, "ease_back");
   });
+
+  it("evaluates active custom exercises, skips archived ones, and uses 5s steps for seconds", () => {
+    const customExercises = [
+      { id: "c1", exercise_key: "custom_lsit", label: "L-sit", unit: "seconds", schedule: "strength", is_archived: false },
+      { id: "c2", exercise_key: "custom_archived", label: "Old move", unit: "reps", schedule: "anytime", is_archived: true }
+    ];
+    const customTargets = [
+      { exercise_key: "custom_lsit", starting_value: 20, current_value: 20, current_sets: 3, max_cap: 60, consecutive_success_weeks: 1, last_evaluated_week: null },
+      { exercise_key: "custom_archived", starting_value: 5, current_value: 5, current_sets: 3, max_cap: 20, consecutive_success_weeks: 1, last_evaluated_week: null }
+    ];
+    const customLogs = [
+      ...makeStrengthLogs(["2027-01-04", "2027-01-06", "2027-01-08"], "custom_lsit", 20, 3),
+      ...makeStrengthLogs(["2027-01-04", "2027-01-06", "2027-01-08"], "custom_archived", 5, 3)
+    ];
+
+    const res = computeWeeklyProgression({
+      targets: customTargets,
+      logs: customLogs,
+      customExercises,
+      completedWeekKey: "2027-W01",
+      completedWeekDates: weekDates,
+      challengeWeek: 2,
+      deloadEnabled: true,
+      weeksToProgress: 2
+    });
+
+    assert.equal(res.newSuggestions.length, 1);
+    assert.equal(res.newSuggestions[0].exercise_key, "custom_lsit");
+    assert.equal(res.newSuggestions[0].suggested_value, 25);
+
+    const easeSec = applyProgressionDecision(
+      customTargets[0],
+      res.newSuggestions[0],
+      "eased_back",
+      "2027-01-11",
+      { customExercises }
+    );
+    assert.equal(easeSec.updatedTarget.current_value, 15);
+  });
 });

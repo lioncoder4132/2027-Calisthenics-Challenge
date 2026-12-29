@@ -29,6 +29,8 @@ export const state = {
   targetHistory: [],
   logs: [],
   suggestions: [],
+  customExercises: [],
+  groupCustomExercises: [],
   leaderboard: [],
   groupSummary: null,
   achievements: [],

@@ -4,18 +4,20 @@
 import {
   DELOAD_FACTOR,
   EXERCISE_KEYS,
-  EXERCISES,
   STRENGTH_SESSIONS_PER_WEEK
 } from "./constants.js";
 import { isDeloadWeek } from "./dates.js";
+import { getExerciseMeta } from "./exercises.js";
 
 /**
  * Returns the effective target for a workout day, optionally scaled for a deload week.
  */
-export function getEffectiveTarget(target, { isDeload = false } = {}) {
-  const meta = EXERCISES[target.exercise_key];
+export function getEffectiveTarget(target, { isDeload = false, customExercises = [] } = {}) {
+  const meta = getExerciseMeta(target.exercise_key, customExercises);
   const floor = meta ? meta.minValue : 1;
-  const sets = meta && meta.isDaily ? 1 : Math.max(1, Math.min(5, Number(target.current_sets) || 3));
+  const sets = target.exercise_key === "pushups"
+    ? 1
+    : Math.max(1, Math.min(5, Number(target.current_sets) || meta?.defaultSets || 3));
   const baseValue = Math.max(floor, Number(target.current_value) || floor);
 
   if (!isDeload) {
@@ -37,31 +39,40 @@ export function getEffectiveTarget(target, { isDeload = false } = {}) {
 
 /**
  * Evaluates a single exercise's logs for a completed ISO week.
- * - Push-ups: succeeds with >=5 completed days and 0 pain flags (allows 2 rest/reduced days).
- * - Strength: succeeds with >=3 completed sessions hitting full planned sets & target, and 0 pain flags.
+ * - Daily exercises: succeed with >=5 completed days and 0 pain flags (allows 2 rest/reduced days).
+ *   Single-set daily exercises count any completed log; multi-set custom daily exercises check all sets.
+ * - Strength / anytime exercises: succeed with >=3 completed sessions hitting full planned sets & target, and 0 pain flags.
  */
-export function evaluateExerciseWeek(exerciseKey, weekLogs, target, { isDeload = false } = {}) {
-  const meta = EXERCISES[exerciseKey];
+export function evaluateExerciseWeek(exerciseKey, weekLogs, target, { isDeload = false, customExercises = [] } = {}) {
+  const meta = getExerciseMeta(exerciseKey, customExercises);
   const relevant = (weekLogs || []).filter(
     (log) => log.exercise_key === exerciseKey && !log.is_practice
   );
   const painCount = relevant.filter((log) => log.feel === "pain").length;
   const hardCount = relevant.filter((log) => log.feel === "hard").length;
 
+  const eff = getEffectiveTarget(target, { isDeload, customExercises });
+  const hitsSetsTarget = (log) => {
+    const expectedTarget = Number(log.target_value_at_log) || eff.value;
+    const expectedSets = Number(log.target_sets_at_log) || eff.sets;
+    const sets = Array.isArray(log.set_values) ? log.set_values : [];
+    if (sets.length === 0) return true;
+    if (sets.length < expectedSets) return false;
+    return sets.every((v) => Number(v) >= expectedTarget);
+  };
+
   let completedCount = 0;
   if (meta?.isDaily) {
-    completedCount = relevant.filter((log) => log.status === "completed").length;
+    completedCount = relevant.filter((log) => {
+      if (log.status !== "completed") return false;
+      const expectedSets = Number(log.target_sets_at_log) || eff.sets;
+      if (expectedSets <= 1) return true;
+      return hitsSetsTarget(log);
+    }).length;
   } else {
     completedCount = relevant.filter((log) => {
       if (log.status !== "completed") return false;
-      const expectedTarget = Number(log.target_value_at_log) ||
-        getEffectiveTarget(target, { isDeload }).value;
-      const expectedSets = Number(log.target_sets_at_log) ||
-        getEffectiveTarget(target, { isDeload }).sets;
-      const sets = Array.isArray(log.set_values) ? log.set_values : [];
-      if (sets.length === 0) return true;
-      if (sets.length < expectedSets) return false;
-      return sets.every((v) => Number(v) >= expectedTarget);
+      return hitsSetsTarget(log);
     }).length;
   }
 
@@ -86,6 +97,7 @@ export function evaluateExerciseWeek(exerciseKey, weekLogs, target, { isDeload =
 export function computeWeeklyProgression({
   targets,
   logs,
+  customExercises = [],
   completedWeekKey,
   completedWeekDates,
   challengeWeek,
@@ -98,11 +110,16 @@ export function computeWeeklyProgression({
   const deload = isDeloadWeek(challengeWeek, deloadEnabled);
   const threshold = Math.max(1, Math.min(4, Number(weeksToProgress) || 2));
 
+  const activeCustomKeys = (Array.isArray(customExercises) ? customExercises : [])
+    .filter((c) => c && !c.is_archived && (c.exercise_key || c.key))
+    .map((c) => c.exercise_key || c.key);
+  const evalKeys = [...new Set([...EXERCISE_KEYS, ...activeCustomKeys])];
+
   const updatedTargets = [];
   const newSuggestions = [];
   const evaluations = [];
 
-  for (const key of EXERCISE_KEYS) {
+  for (const key of evalKeys) {
     const target = targetMap.get(key);
     if (!target) continue;
 
@@ -112,7 +129,10 @@ export function computeWeeklyProgression({
       continue;
     }
 
-    const evaluation = evaluateExerciseWeek(key, weekLogs, target, { isDeload: deload });
+    const evaluation = evaluateExerciseWeek(key, weekLogs, target, {
+      isDeload: deload,
+      customExercises
+    });
     evaluations.push(evaluation);
 
     const nextTarget = {
@@ -128,7 +148,7 @@ export function computeWeeklyProgression({
 
     if (evaluation.succeeded) {
       nextTarget.consecutive_success_weeks = (Number(target.consecutive_success_weeks) || 0) + 1;
-      const meta = EXERCISES[key];
+      const meta = getExerciseMeta(key, customExercises);
       const cap = Number(target.max_cap) || meta.defaultCap;
 
       if (nextTarget.consecutive_success_weeks >= threshold && nextTarget.current_value < cap) {
@@ -164,12 +184,18 @@ export function computeWeeklyProgression({
  * Applies a user's decision ('accepted' | 'maintained' | 'eased_back') to a progression suggestion.
  * Returns updated target and an immutable target_history entry.
  */
-export function applyProgressionDecision(target, suggestion, decision, effectiveDate) {
-  const meta = EXERCISES[target.exercise_key];
+export function applyProgressionDecision(
+  target,
+  suggestion,
+  decision,
+  effectiveDate,
+  { customExercises = [] } = {}
+) {
+  const meta = getExerciseMeta(target.exercise_key, customExercises);
   const floor = meta ? meta.minValue : 1;
   const cap = Number(target.max_cap) || meta?.defaultCap || 100;
   const prevValue = Number(target.current_value) || floor;
-  const prevSets = Number(target.current_sets) || (meta?.isDaily ? 1 : 3);
+  const prevSets = Number(target.current_sets) || (target.exercise_key === "pushups" ? 1 : meta?.defaultSets || 3);
 
   let newValue = prevValue;
   let reason = "progression_maintained";

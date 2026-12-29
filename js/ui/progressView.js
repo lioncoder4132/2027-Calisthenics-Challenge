@@ -1,7 +1,8 @@
 // Progress view: KPIs, inline SVG charts, personal records, target history, editable workout log history.
+// Includes personal custom exercises alongside core 4 exercises.
 
-import { EXERCISE_LIST, EXERCISES } from "../domain/constants.js";
 import { formatDuration, formatShortDate, isDateEditable } from "../domain/dates.js";
+import { getAllExercises, getExerciseMeta } from "../domain/exercises.js";
 import { getTargetByKey } from "../state.js";
 import {
   escapeHtml,
@@ -31,10 +32,17 @@ export function renderProgressView(state, handlers) {
     total_pullups: 0,
     total_dips: 0,
     total_plank_seconds: 0,
-    personal_bests: {}
+    personal_bests: {},
+    exercise_totals: {}
   };
 
-  const chartEx = state.progressChartExercise || "pushups";
+  const activeExercises = getAllExercises(state.customExercises, { includeArchived: false });
+  const filterExercises = getAllExercises(state.customExercises, { includeArchived: true });
+
+  let chartEx = state.progressChartExercise || "pushups";
+  if (!activeExercises.some((ex) => ex.key === chartEx)) {
+    chartEx = "pushups";
+  }
   const chartTarget = getTargetByKey(chartEx);
 
   const filteredLogs = (state.logs || []).filter((l) => {
@@ -44,29 +52,40 @@ export function renderProgressView(state, handlers) {
     return l.exercise_key === state.historyFilter;
   });
 
-  const prRowsHtml = EXERCISE_LIST.map((ex) => {
-    const target = getTargetByKey(ex.key);
-    const pr = stats.personal_bests?.[ex.key] || 0;
-    const total =
-      ex.key === "pushups"
-        ? `${formatNumber(stats.total_pushups)} reps`
-        : ex.key === "pullups"
-          ? `${formatNumber(stats.total_pullups)} reps`
-          : ex.key === "dips"
-            ? `${formatNumber(stats.total_dips)} reps`
-            : formatDuration(stats.total_plank_seconds);
-    return `
-      <div class="target-row">
-        <span>${ex.label} <small style="color:var(--muted)">(start: ${target?.starting_value ?? ex.defaultTarget})</small></span>
-        <span><strong>${pr > 0 ? `${pr} ${ex.key === "plank" ? "sec" : "reps"}` : "—"}</strong> · <small style="color:var(--muted)">${total}</small></span>
-      </div>`;
-  }).join("");
+  const prRowsHtml = activeExercises
+    .map((ex) => {
+      const target = getTargetByKey(ex.key);
+      const pr = stats.personal_bests?.[ex.key] || 0;
+      const isSeconds = ex.unitType === "seconds";
+      const rawTotal =
+        stats.exercise_totals?.[ex.key] ??
+        (ex.key === "pushups"
+          ? stats.total_pushups
+          : ex.key === "pullups"
+            ? stats.total_pullups
+            : ex.key === "dips"
+              ? stats.total_dips
+              : ex.key === "plank"
+                ? stats.total_plank_seconds
+                : 0);
+      const total = isSeconds ? formatDuration(rawTotal) : `${formatNumber(rawTotal)} reps`;
+      return `
+        <div class="target-row">
+          <span>
+            ${escapeHtml(ex.label)}
+            ${ex.isCustom ? `<span class="tag custom" style="margin-left:5px;vertical-align:middle">CUSTOM</span>` : ""}
+            <small style="color:var(--muted)"> (start: ${target?.starting_value ?? ex.defaultTarget})</small>
+          </span>
+          <span><strong>${pr > 0 ? `${pr} ${ex.unitShort}` : "—"}</strong> · <small style="color:var(--muted)">${total}</small></span>
+        </div>`;
+    })
+    .join("");
 
   const historyTargetHtml = (state.targetHistory || []).length
     ? state.targetHistory
         .slice(0, 12)
         .map((h) => {
-          const ex = EXERCISES[h.exercise_key];
+          const ex = getExerciseMeta(h.exercise_key, state.customExercises);
           return `
             <div class="history-row">
               <div class="history-meta">
@@ -83,18 +102,23 @@ export function renderProgressView(state, handlers) {
     ? filteredLogs
         .slice(0, 40)
         .map((l) => {
-          const ex = EXERCISES[l.exercise_key];
+          const ex = getExerciseMeta(l.exercise_key, state.customExercises);
           const editable = isDateEditable(l.log_date, state.todayStr, 7);
+          const unitShort = ex?.unitShort || (ex?.key === "plank" ? "sec" : "reps");
           const volText =
             l.status === "rest"
               ? "Rest day"
               : l.status === "skipped"
                 ? "Skipped"
-                : `${l.total_volume} ${ex?.key === "plank" ? "sec" : "reps"}`;
+                : `${l.total_volume} ${unitShort}`;
           return `
             <div class="history-row">
               <div class="history-meta">
-                <strong>${escapeHtml(ex?.label || l.exercise_key)} · ${escapeHtml(formatShortDate(l.log_date))}</strong>
+                <strong>
+                  ${escapeHtml(ex?.label || l.exercise_key)}
+                  ${ex?.isCustom ? `<span class="tag custom" style="margin-left:5px;vertical-align:middle">CUSTOM</span>` : ""}
+                  · ${escapeHtml(formatShortDate(l.log_date))}
+                </strong>
                 <small>${volText}${l.feel ? ` · Felt ${escapeHtml(l.feel)}` : ""}${l.note ? ` · "${escapeHtml(l.note)}"` : ""}</small>
               </div>
               <div class="history-right">
@@ -119,8 +143,8 @@ export function renderProgressView(state, handlers) {
     </div>
 
     <div class="kpi-grid-4">
-      <div class="kpi-card"><span>Consistency</span><strong>${stats.consistency_pct}%</strong><small>Recovery-friendly score</small></div>
-      <div class="kpi-card"><span>Verified improvement</span><strong>+${stats.improvement_pct}%</strong><small>Completed vs baseline</small></div>
+      <div class="kpi-card"><span>Consistency</span><strong>${stats.consistency_pct}%</strong><small>Core 4 recovery-friendly score</small></div>
+      <div class="kpi-card"><span>Verified improvement</span><strong>+${stats.improvement_pct}%</strong><small>Core 4 vs baseline</small></div>
       <div class="kpi-card"><span>Push-up streak</span><strong>${stats.pushup_streak}d</strong><small>≤2 rest days/wk allowed</small></div>
       <div class="kpi-card"><span>Strength streak</span><strong>${stats.strength_week_streak} wk</strong><small>Consecutive 3× weeks</small></div>
     </div>
@@ -137,7 +161,7 @@ export function renderProgressView(state, handlers) {
         <div class="panel-heading">
           <div><h3>Target progression</h3><p>Select an exercise to inspect growth over time</p></div>
           <select id="chart-ex-select" class="select-input" style="width:auto;padding:6px 10px;font-size:12px">
-            ${EXERCISE_LIST.map((ex) => `<option value="${ex.key}" ${chartEx === ex.key ? "selected" : ""}>${ex.shortLabel}</option>`).join("")}
+            ${activeExercises.map((ex) => `<option value="${escapeHtml(ex.key)}" ${chartEx === ex.key ? "selected" : ""}>${escapeHtml(ex.shortLabel)}${ex.isCustom ? " ★" : ""}</option>`).join("")}
           </select>
         </div>
         ${renderProgressionLineChartSvg(chartTarget, state.targetHistory)}
@@ -162,7 +186,7 @@ export function renderProgressView(state, handlers) {
           <option value="all" ${state.historyFilter === "all" ? "selected" : ""}>All logs</option>
           <option value="official" ${state.historyFilter === "official" ? "selected" : ""}>Official 2027</option>
           <option value="practice" ${state.historyFilter === "practice" ? "selected" : ""}>Practice only</option>
-          ${EXERCISE_LIST.map((ex) => `<option value="${ex.key}" ${state.historyFilter === ex.key ? "selected" : ""}>${ex.label}</option>`).join("")}
+          ${filterExercises.map((ex) => `<option value="${escapeHtml(ex.key)}" ${state.historyFilter === ex.key ? "selected" : ""}>${escapeHtml(ex.label)}${ex.isArchived ? " (archived)" : ex.isCustom ? " ★" : ""}</option>`).join("")}
         </select>
       </div>
       <div class="history-list">${logsHtml}</div>

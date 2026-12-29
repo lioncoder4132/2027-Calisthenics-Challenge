@@ -1,7 +1,7 @@
 // 2027 Calisthenics Challenge — Service Worker (Phase 8: Offline PWA)
 // Caches app shell files for fast & offline launches while keeping Supabase API/Auth live.
 
-const CACHE_NAME = "calisthenics-2027-shell-v7";
+const CACHE_NAME = "calisthenics-2027-shell-v8";
 const SUPABASE_ESM_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm";
 
 const APP_SHELL_ASSETS = [
@@ -15,6 +15,7 @@ const APP_SHELL_ASSETS = [
   "./js/state.js",
   "./js/push.js",
   "./js/domain/constants.js",
+  "./js/domain/exercises.js",
   "./js/domain/dates.js",
   "./js/domain/progression.js",
   "./js/domain/stats.js",

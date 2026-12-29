@@ -1,7 +1,7 @@
 // Home dashboard view: countdown / Day XXX/365, progression prompts, today's targets, weekly rhythm.
 
 import { formatRelativeTime, getMessagePreviewText } from "../domain/chat.js";
-import { DEFAULT_STRENGTH_DAYS, EXERCISE_LIST, EXERCISES, WEEKDAYS } from "../domain/constants.js";
+import { DEFAULT_STRENGTH_DAYS, EXERCISE_LIST, WEEKDAYS } from "../domain/constants.js";
 import {
   formatFullDate,
   getChallengePhase,
@@ -9,6 +9,7 @@ import {
   getWeekBounds,
   isDeloadWeek
 } from "../domain/dates.js";
+import { getExerciseMeta, normalizeCustomExercise } from "../domain/exercises.js";
 import { getEffectiveTarget } from "../domain/progression.js";
 import { getInitial, getLogForDateAndExercise, getTargetByKey } from "../state.js";
 import { escapeHtml } from "./components.js";
@@ -79,12 +80,12 @@ export function renderHomeView(state, handlers) {
     ? `<div class="suggestion-stack">
         ${state.suggestions
           .map((s) => {
-            const ex = EXERCISES[s.exercise_key];
+            const ex = getExerciseMeta(s.exercise_key, state.customExercises);
             if (!ex) return "";
             return `
               <article class="suggestion-card">
                 <div>
-                  <span class="tag ok">PROGRESSION READY</span>
+                  <span class="tag ok">${ex.isCustom ? "CUSTOM · " : ""}PROGRESSION READY</span>
                   <h3>${escapeHtml(ex.label)}: ${s.current_value} → ${s.suggested_value} ${escapeHtml(ex.unit)}</h3>
                   <p>${escapeHtml(s.reason)}</p>
                 </div>
@@ -151,6 +152,59 @@ export function renderHomeView(state, handlers) {
         <div class="exercise-note">${isScheduledToday ? "Scheduled today" : "Next strength day"}</div>
       </article>`;
   }).join("");
+
+  const activeCustomList = (state.customExercises || [])
+    .filter((c) => c && !c.is_archived)
+    .map(normalizeCustomExercise)
+    .filter(Boolean);
+
+  const customCardsHtml = activeCustomList.length
+    ? `
+      <div class="section-heading" style="margin-top:24px">
+        <div>
+          <h2>Your custom exercises</h2>
+          <p>Personal additions — visible to your group, kept separate from Leaderboard standings.</p>
+        </div>
+        <button type="button" class="text-button" id="home-add-custom-link">+ Add custom →</button>
+      </div>
+      <div class="exercise-grid custom-exercise-grid">
+        ${activeCustomList
+          .map((ex) => {
+            const target = getTargetByKey(ex.key);
+            const eff = target
+              ? getEffectiveTarget(target, { isDeload: deloadActive, customExercises: state.customExercises })
+              : { value: ex.defaultTarget, sets: ex.defaultSets, isDeload: false };
+            const log = getLogForDateAndExercise(today, ex.key);
+            const isDone = log && (log.status === "completed" || log.status === "reduced");
+            const isScheduledToday = ex.isDaily || ex.isAnytime || isTodayStrength;
+
+            let badgeText = ex.frequency;
+            let badgeClass = "custom";
+            if (log) {
+              if (log.status === "completed") { badgeText = "DONE"; badgeClass = "ok"; }
+              else if (log.status === "reduced") { badgeText = "REDUCED"; badgeClass = "warn"; }
+              else if (log.status === "rest") { badgeText = "REST"; badgeClass = "practice"; }
+              else if (log.status === "skipped") { badgeText = "SKIPPED"; badgeClass = "danger"; }
+            }
+
+            const displayVal = eff.sets === 1
+              ? `${eff.value} <small>${ex.unitShort}</small>`
+              : `${eff.sets}×${eff.value} <small>${ex.unitShort}</small>`;
+
+            return `
+              <article class="exercise-card custom ${isDone ? "done" : ""}">
+                <div class="exercise-top">
+                  <span class="exercise-icon custom">${escapeHtml(ex.icon)}</span>
+                  <span class="tag ${badgeClass}">${badgeText}</span>
+                </div>
+                <div class="exercise-name">${escapeHtml(ex.label)}</div>
+                <div class="exercise-value">${displayVal}</div>
+                <div class="exercise-note">${ex.isAnytime ? "Optional anytime" : isScheduledToday ? "Scheduled today" : "Next strength day"}</div>
+              </article>`;
+          })
+          .join("")}
+      </div>`
+    : "";
 
   const profileName = state.profile?.display_name || "Participant";
 
@@ -233,10 +287,14 @@ export function renderHomeView(state, handlers) {
         <h2>${deloadActive ? "This week's deload targets" : "Your current targets"}</h2>
         <p>Individual goals tailored to your baseline${deloadActive ? " · scaled to ~75% for recovery" : ""}.</p>
       </div>
-      <button type="button" class="text-button" id="home-edit-targets-link">Edit targets →</button>
+      <div class="section-heading-actions">
+        <button type="button" class="text-button" id="home-add-custom">+ Custom exercise</button>
+        <button type="button" class="text-button" id="home-edit-targets-link">Edit targets →</button>
+      </div>
     </div>
 
     <div class="exercise-grid">${cardsHtml}</div>
+    ${customCardsHtml}
 
     <div class="bottom-grid">
       <section class="panel">
@@ -290,6 +348,8 @@ export function renderHomeView(state, handlers) {
   container.querySelector("#home-sync-now")?.addEventListener("click", handlers.syncNow);
   container.querySelector("#home-edit-targets")?.addEventListener("click", handlers.openTargetsModal);
   container.querySelector("#home-edit-targets-link")?.addEventListener("click", handlers.openTargetsModal);
+  container.querySelector("#home-add-custom")?.addEventListener("click", () => handlers.openCustomExerciseModal(null));
+  container.querySelector("#home-add-custom-link")?.addEventListener("click", () => handlers.openCustomExerciseModal(null));
 
   container.querySelectorAll("[data-sug-id]").forEach((btn) => {
     btn.addEventListener("click", () => {

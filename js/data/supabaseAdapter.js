@@ -2,8 +2,13 @@
 // Uses pinned @supabase/supabase-js ESM CDN with zero build step.
 
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../config.js";
-import { EXERCISES } from "../domain/constants.js";
 import { toLocalDateString } from "../domain/dates.js";
+import {
+  getExerciseMeta,
+  isCustomExerciseKey,
+  makeCustomExerciseKey,
+  MAX_CUSTOM_EXERCISES
+} from "../domain/exercises.js";
 import { applyProgressionDecision } from "../domain/progression.js";
 
 const SUPABASE_ESM_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm";
@@ -227,12 +232,16 @@ export async function createSupabaseAdapter() {
 
     async saveTargetsBatch(targetUpdates, { reason = "manual_edit", effectiveDate = toLocalDateString() } = {}) {
       const user = await requireUser();
-      const existingRows = await this.getTargets();
+      const hasCustom = targetUpdates.some((u) => isCustomExerciseKey(u.exercise_key));
+      const [existingRows, customRows] = await Promise.all([
+        this.getTargets(),
+        hasCustom ? this.getCustomExercises() : Promise.resolve([])
+      ]);
       const existingMap = new Map(existingRows.map((r) => [r.exercise_key, r]));
 
       const upsertRows = targetUpdates.map((upd) => {
         const prev = existingMap.get(upd.exercise_key);
-        const meta = EXERCISES[upd.exercise_key];
+        const meta = getExerciseMeta(upd.exercise_key, customRows);
         return {
           user_id: user.id,
           exercise_key: upd.exercise_key,
@@ -416,11 +425,15 @@ export async function createSupabaseAdapter() {
         .single();
       if (tErr || !target) throw tErr || new Error("Target not found.");
 
+      const customRows = isCustomExerciseKey(sug.exercise_key)
+        ? await this.getCustomExercises()
+        : [];
       const { updatedTarget, historyEntry, suggestionStatus } = applyProgressionDecision(
         target,
         sug,
         decision,
-        effectiveDate
+        effectiveDate,
+        { customExercises: customRows }
       );
 
       const { data: savedTarget, error: updErr } = await client
@@ -912,6 +925,241 @@ export async function createSupabaseAdapter() {
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
+      return data;
+    },
+
+    // -------------------------------------------------------------------------
+    // Custom Exercises & Member Progress
+    // -------------------------------------------------------------------------
+    async getCustomExercises() {
+      const user = await requireUser();
+      const { data, error } = await client
+        .from("custom_exercises")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return data || [];
+    },
+
+    async getGroupCustomExercises() {
+      await requireUser();
+      const { data, error } = await client
+        .from("custom_exercises")
+        .select("id, user_id, exercise_key, label, unit, schedule, icon, is_archived")
+        .eq("is_archived", false);
+      if (error) throw error;
+      return data || [];
+    },
+
+    async createCustomExercise({
+      label,
+      unit = "reps",
+      schedule = "strength",
+      icon = "★",
+      starting_value,
+      starting_sets,
+      max_cap,
+      effectiveDate = toLocalDateString()
+    }) {
+      const user = await requireUser();
+      const existing = await this.getCustomExercises();
+      const activeCount = existing.filter((c) => !c.is_archived).length;
+      if (activeCount >= MAX_CUSTOM_EXERCISES) {
+        throw new Error(`You can have up to ${MAX_CUSTOM_EXERCISES} active custom exercises. Archive one to add another.`);
+      }
+
+      const cleanLabel = String(label || "").trim().slice(0, 40);
+      if (!cleanLabel) throw new Error("Please enter an exercise name.");
+      const cleanUnit = unit === "seconds" ? "seconds" : "reps";
+      const cleanSchedule = schedule === "daily" || schedule === "anytime" ? schedule : "strength";
+      const cleanIcon = String(icon || "★").trim().slice(0, 8) || "★";
+      const exerciseKey = makeCustomExerciseKey();
+
+      const minVal = cleanUnit === "seconds" ? 5 : 1;
+      const defaultVal = cleanUnit === "seconds" ? 30 : 10;
+      const defaultSets = cleanSchedule === "daily" ? 1 : 3;
+      const startVal = Math.max(minVal, Math.round(Number(starting_value) || defaultVal));
+      const startSets = Math.max(1, Math.min(5, Math.round(Number(starting_sets) || defaultSets)));
+      const cap = Math.max(startVal, Math.round(Number(max_cap) || (cleanUnit === "seconds" ? 180 : 50)));
+
+      const { data: created, error } = await client
+        .from("custom_exercises")
+        .insert({
+          user_id: user.id,
+          exercise_key: exerciseKey,
+          label: cleanLabel,
+          unit: cleanUnit,
+          schedule: cleanSchedule,
+          icon: cleanIcon,
+          is_archived: false
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+
+      const { error: targetErr } = await client
+        .from("user_targets")
+        .upsert(
+          {
+            user_id: user.id,
+            exercise_key: exerciseKey,
+            starting_value: startVal,
+            starting_sets: startSets,
+            current_value: startVal,
+            current_sets: startSets,
+            max_cap: cap,
+            consecutive_success_weeks: 0
+          },
+          { onConflict: "user_id,exercise_key" }
+        );
+      if (targetErr) throw targetErr;
+
+      await client.from("target_history").insert({
+        user_id: user.id,
+        exercise_key: exerciseKey,
+        previous_value: null,
+        new_value: startVal,
+        previous_sets: null,
+        new_sets: startSets,
+        reason: "initial",
+        effective_date: effectiveDate
+      });
+
+      return created;
+    },
+
+    async updateCustomExercise(
+      id,
+      { label, schedule, icon, current_value, current_sets, max_cap, effectiveDate = toLocalDateString() }
+    ) {
+      const user = await requireUser();
+      const exPatch = {};
+      if (label !== undefined) {
+        const cleanLabel = String(label || "").trim().slice(0, 40);
+        if (!cleanLabel) throw new Error("Please enter an exercise name.");
+        exPatch.label = cleanLabel;
+      }
+      if (schedule !== undefined) {
+        exPatch.schedule = schedule === "daily" || schedule === "anytime" ? schedule : "strength";
+      }
+      if (icon !== undefined) {
+        exPatch.icon = String(icon || "★").trim().slice(0, 8) || "★";
+      }
+
+      const { data: updated, error } = await client
+        .from("custom_exercises")
+        .update(exPatch)
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .select("*")
+        .single();
+      if (error) throw error;
+
+      if (current_value !== undefined || current_sets !== undefined || max_cap !== undefined) {
+        const { data: prevTarget } = await client
+          .from("user_targets")
+          .select("*")
+          .eq("user_id", user.id)
+          .eq("exercise_key", updated.exercise_key)
+          .maybeSingle();
+
+        const minVal = updated.unit === "seconds" ? 5 : 1;
+        const nextVal = current_value !== undefined
+          ? Math.max(minVal, Math.round(Number(current_value) || minVal))
+          : (prevTarget?.current_value ?? (updated.unit === "seconds" ? 30 : 10));
+        const nextSets = current_sets !== undefined
+          ? Math.max(1, Math.min(5, Math.round(Number(current_sets) || 1)))
+          : (prevTarget?.current_sets ?? 1);
+        const nextCap = max_cap !== undefined
+          ? Math.max(nextVal, Math.round(Number(max_cap) || nextVal))
+          : Math.max(nextVal, prevTarget?.max_cap ?? (updated.unit === "seconds" ? 180 : 50));
+
+        await client
+          .from("user_targets")
+          .upsert(
+            {
+              user_id: user.id,
+              exercise_key: updated.exercise_key,
+              starting_value: prevTarget?.starting_value ?? nextVal,
+              starting_sets: prevTarget?.starting_sets ?? nextSets,
+              current_value: nextVal,
+              current_sets: nextSets,
+              max_cap: nextCap,
+              consecutive_success_weeks: prevTarget?.consecutive_success_weeks ?? 0,
+              last_evaluated_week: prevTarget?.last_evaluated_week ?? null
+            },
+            { onConflict: "user_id,exercise_key" }
+          );
+
+        if (!prevTarget) {
+          await client.from("target_history").insert({
+            user_id: user.id,
+            exercise_key: updated.exercise_key,
+            previous_value: null,
+            new_value: nextVal,
+            previous_sets: null,
+            new_sets: nextSets,
+            reason: "initial",
+            effective_date: effectiveDate
+          });
+        } else if (prevTarget.current_value !== nextVal || prevTarget.current_sets !== nextSets) {
+          await client.from("target_history").insert({
+            user_id: user.id,
+            exercise_key: updated.exercise_key,
+            previous_value: prevTarget.current_value,
+            new_value: nextVal,
+            previous_sets: prevTarget.current_sets,
+            new_sets: nextSets,
+            reason: "manual_edit",
+            effective_date: effectiveDate
+          });
+        }
+      }
+
+      return updated;
+    },
+
+    async archiveCustomExercise(id, isArchived = true) {
+      const user = await requireUser();
+      if (!isArchived) {
+        const existing = await this.getCustomExercises();
+        const activeCount = existing.filter((c) => !c.is_archived && c.id !== id).length;
+        if (activeCount >= MAX_CUSTOM_EXERCISES) {
+          throw new Error(`You can have up to ${MAX_CUSTOM_EXERCISES} active custom exercises. Archive one first.`);
+        }
+      }
+
+      const { data: updated, error } = await client
+        .from("custom_exercises")
+        .update({ is_archived: Boolean(isArchived) })
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .select("*")
+        .single();
+      if (error) throw error;
+
+      if (isArchived && updated?.exercise_key) {
+        await client
+          .from("progression_suggestions")
+          .update({ status: "dismissed", resolved_at: new Date().toISOString() })
+          .eq("user_id", user.id)
+          .eq("exercise_key", updated.exercise_key)
+          .eq("status", "pending");
+      }
+
+      return updated;
+    },
+
+    async getMemberProgress(targetUserId, asOfDate = toLocalDateString()) {
+      const group = cachedGroup || (await this.getGroupMembership());
+      if (!group) throw new Error("Group not found.");
+      const { data, error } = await client.rpc("get_member_progress", {
+        p_group_id: group.id,
+        p_target_user_id: targetUserId,
+        p_as_of_date: asOfDate
+      });
+      if (error) throw error;
       return data;
     }
   };

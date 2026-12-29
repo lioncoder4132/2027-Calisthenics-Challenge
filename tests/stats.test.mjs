@@ -57,4 +57,32 @@ describe("stats domain module", () => {
     const verified = computeUserStats({ targets, logs: verifiedLogs, joinedDate: "2027-01-04", asOfDate: "2027-01-05" });
     assert.equal(verified.improvement_pct, 25);
   });
+
+  it("isolates custom exercise logs from core leaderboard stats while tracking PRs and totals", () => {
+    const withCustomTargets = [
+      ...targets,
+      { exercise_key: "custom_lsit", starting_value: 10, current_value: 30 }
+    ];
+    const logs = [
+      { log_date: "2027-01-04", exercise_key: "pushups", status: "completed", target_value_at_log: 5, set_values: [5], total_volume: 5, is_practice: false },
+      { log_date: "2027-01-05", exercise_key: "custom_lsit", status: "completed", target_value_at_log: 30, set_values: [30, 32, 30], total_volume: 92, is_practice: false }
+    ];
+
+    const stats = computeUserStats({
+      targets: withCustomTargets,
+      logs,
+      joinedDate: "2027-01-04",
+      asOfDate: "2027-01-05"
+    });
+
+    // Core-only metrics remain untouched by custom_lsit (+200% custom gain does NOT affect improvement_pct)
+    assert.equal(stats.improvement_pct, 0);
+    assert.equal(stats.active_days, 1);
+    assert.equal(stats.completed_strength_sessions, 0);
+    assert.equal(stats.total_plank_seconds, 0);
+
+    // Custom exercise PR & total are still tracked for the Progress view
+    assert.equal(stats.personal_bests.custom_lsit, 32);
+    assert.equal(stats.exercise_totals.custom_lsit, 92);
+  });
 });
