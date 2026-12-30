@@ -63,6 +63,13 @@ function renderExerciseCard(ex, selectedDate, deloadActive, customExercises) {
   const unitShort = ex.unitShort || (ex.unitType === "seconds" || ex.key === "plank" ? "sec" : "reps");
   const stepDelta = ex.stepDelta || (unitShort === "sec" ? 5 : 1);
   const isSingleDaily = ex.isDaily && eff.sets === 1;
+  const alreadySavedAtTarget = Boolean(
+    existing &&
+      existing.status === "completed" &&
+      Array.isArray(existing.set_values) &&
+      existing.set_values.length === eff.sets &&
+      existing.set_values.every((v) => Number(v) === eff.value)
+  );
 
   const statusOptions = ex.isDaily
     ? [
@@ -115,7 +122,7 @@ function renderExerciseCard(ex, selectedDate, deloadActive, customExercises) {
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           ${existing ? (existing._pendingSync ? `<span class="tag pending">PENDING SYNC</span>` : `<span class="tag ok">SAVED</span>`) : `<span class="tag">NOT LOGGED</span>`}
-          <button type="button" class="secondary-button btn-sm" data-quick-hit="${escapeHtml(ex.key)}">${isSingleDaily ? "Hit target" : "Hit all sets"}</button>
+          ${alreadySavedAtTarget ? "" : `<button type="button" class="secondary-button btn-sm" data-quick-hit="${escapeHtml(ex.key)}">${isSingleDaily ? "Hit target & save" : "Hit all sets & save"}</button>`}
         </div>
       </div>
 
@@ -305,14 +312,32 @@ export function renderWorkoutView(state, handlers) {
   };
 
   container.querySelectorAll("[data-quick-hit]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const ex = allVisibleMap.get(btn.dataset.quickHit);
       if (!ex) return;
       const eff = getEffFor(ex);
       const draft = getOrCreateDraft(selectedDate, ex, eff, getLogForDateAndExercise(selectedDate, ex.key));
       draft.status = "completed";
       draft.setValues = Array(eff.sets).fill(eff.value);
-      renderWorkoutView(state, handlers);
+      draft.feel = draft.feel || "comfortable";
+
+      btn.disabled = true;
+      btn.textContent = "Saving…";
+      const saveBtn = btn.closest("[data-ex-card]")?.querySelector("[data-save-ex]");
+      if (saveBtn) saveBtn.disabled = true;
+
+      await handlers.saveWorkoutLog({
+        log_date: selectedDate,
+        exercise_key: ex.key,
+        status: "completed",
+        target_value_at_log: eff.value,
+        target_sets_at_log: eff.sets,
+        set_values: draft.setValues,
+        feel: draft.feel,
+        is_deload: deloadActive,
+        is_practice: practiceMode,
+        note: draft.note
+      });
     });
   });
 
