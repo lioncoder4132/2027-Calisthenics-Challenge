@@ -18,6 +18,21 @@ import { getLogForDateAndExercise, getTargetByKey } from "../state.js";
 import { escapeHtml } from "./components.js";
 
 const drafts = {}; // key: `${dateStr}:${exerciseKey}` -> draft object
+const editingCards = new Set(); // keys of logged cards currently expanded for editing
+
+const FEEL_LABELS = {
+  easy: "Easy",
+  comfortable: "Comfortable",
+  hard: "Hard",
+  pain: "Pain / discomfort"
+};
+
+const STATUS_META = {
+  completed: { label: "COMPLETED", cls: "ok" },
+  reduced: { label: "REDUCED", cls: "warn" },
+  rest: { label: "REST DAY", cls: "practice" },
+  skipped: { label: "SKIPPED", cls: "danger" }
+};
 
 function getOrCreateDraft(dateStr, ex, eff, existingLog) {
   const key = `${dateStr}:${ex.key}`;
@@ -50,7 +65,9 @@ function getOrCreateDraft(dateStr, ex, eff, existingLog) {
 }
 
 export function clearWorkoutDraft(dateStr, exerciseKey) {
-  delete drafts[`${dateStr}:${exerciseKey}`];
+  const key = `${dateStr}:${exerciseKey}`;
+  delete drafts[key];
+  editingCards.delete(key);
 }
 
 function renderExerciseCard(ex, selectedDate, deloadActive, customExercises) {
@@ -59,10 +76,73 @@ function renderExerciseCard(ex, selectedDate, deloadActive, customExercises) {
     ? getEffectiveTarget(target, { isDeload: deloadActive, customExercises })
     : { value: ex.defaultTarget, sets: ex.defaultSets, isDeload: false };
   const existing = getLogForDateAndExercise(selectedDate, ex.key);
-  const draft = getOrCreateDraft(selectedDate, ex, eff, existing);
   const unitShort = ex.unitShort || (ex.unitType === "seconds" || ex.key === "plank" ? "sec" : "reps");
   const stepDelta = ex.stepDelta || (unitShort === "sec" ? 5 : 1);
   const isSingleDaily = ex.isDaily && eff.sets === 1;
+  const cardKey = `${selectedDate}:${ex.key}`;
+  const isCompact = Boolean(existing) && !editingCards.has(cardKey);
+
+  if (isCompact) {
+    const statusInfo = STATUS_META[existing.status] || { label: String(existing.status || "SAVED").toUpperCase(), cls: "ok" };
+    const statusTag = existing._pendingSync
+      ? `<span class="tag pending">PENDING SYNC</span>`
+      : `<span class="tag ${statusInfo.cls}">${escapeHtml(statusInfo.label)}</span>`;
+
+    let summaryMain = "";
+    if (existing.status === "rest" || existing.status === "skipped") {
+      summaryMain = `<span class="logger-summary-muted">${
+        existing.status === "rest"
+          ? ex.isCustom
+            ? "Rest day logged"
+            : "Guilt-free rest day"
+          : "Marked skipped"
+      }</span>`;
+    } else {
+      const sets = Array.isArray(existing.set_values) && existing.set_values.length > 0 ? existing.set_values : null;
+      if (sets && sets.length > 1) {
+        const totalVol = sets.reduce((a, b) => a + (Number(b) || 0), 0);
+        summaryMain = `<span class="logger-summary-sets">${sets.map((v) => Number(v) || 0).join(" · ")} ${escapeHtml(unitShort)} <span class="logger-summary-total">(${totalVol} total)</span></span>`;
+      } else if (sets && sets.length === 1) {
+        summaryMain = `<span class="logger-summary-sets">${Number(sets[0]) || 0} ${escapeHtml(unitShort)}</span>`;
+      } else {
+        summaryMain = `<span class="logger-summary-sets">${Number(existing.total_volume) || 0} ${escapeHtml(unitShort)}</span>`;
+      }
+    }
+
+    const feelChip =
+      existing.status !== "rest" && existing.status !== "skipped" && existing.feel
+        ? `<span class="logger-summary-feel ${existing.feel === "pain" ? "pain" : ""}">Felt: ${escapeHtml(FEEL_LABELS[existing.feel] || existing.feel)}</span>`
+        : "";
+    const noteHtml =
+      existing.note && String(existing.note).trim()
+        ? `<div class="logger-summary-note">Note: ${escapeHtml(existing.note)}</div>`
+        : "";
+
+    return `
+      <article class="logger-card saved compact ${ex.isCustom ? "custom" : ""}" data-ex-card="${escapeHtml(ex.key)}">
+        <div class="logger-head compact-head">
+          <div class="logger-title">
+            <span class="exercise-icon ${escapeHtml(ex.style)}">${escapeHtml(ex.icon)}</span>
+            <div>
+              <h3>${escapeHtml(ex.label)} ${ex.isCustom ? `<span class="tag custom" style="margin-left:6px;vertical-align:middle">CUSTOM</span>` : ""}</h3>
+              <p>Target: ${isSingleDaily ? `${eff.value} ${unitShort} total` : `${eff.sets} × ${eff.value} ${unitShort}`}${eff.isDeload ? " (deload)" : ""}</p>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            ${statusTag}
+            <button type="button" class="secondary-button btn-sm" data-share-ex="${escapeHtml(ex.key)}">Share</button>
+            <button type="button" class="secondary-button btn-sm" data-edit-ex="${escapeHtml(ex.key)}">Edit</button>
+          </div>
+        </div>
+        <div class="logger-summary">
+          ${summaryMain}
+          ${feelChip}
+          ${noteHtml}
+        </div>
+      </article>`;
+  }
+
+  const draft = getOrCreateDraft(selectedDate, ex, eff, existing);
   const alreadySavedAtTarget = Boolean(
     existing &&
       existing.status === "completed" &&
@@ -167,7 +247,7 @@ function renderExerciseCard(ex, selectedDate, deloadActive, customExercises) {
             : `Total volume: ${draft.setValues.reduce((a, b) => a + (Number(b) || 0), 0)} ${unitShort}`
         }</small>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${existing ? `<button type="button" class="secondary-button btn-sm" data-share-ex="${escapeHtml(ex.key)}">Share</button>` : ""}
+          ${existing ? `<button type="button" class="secondary-button btn-sm" data-cancel-edit-ex="${escapeHtml(ex.key)}">Cancel</button>` : ""}
           ${existing ? `<button type="button" class="danger-button btn-sm" data-delete-log="${escapeHtml(existing.id)}" data-delete-ex="${escapeHtml(ex.key)}">Remove</button>` : ""}
           <button type="button" class="primary-button btn-sm" data-save-ex="${escapeHtml(ex.key)}">${existing ? "Update entry" : "Save entry"} →</button>
         </div>
@@ -425,6 +505,24 @@ export function renderWorkoutView(state, handlers) {
   container.querySelectorAll("[data-delete-log]").forEach((btn) => {
     btn.addEventListener("click", () => {
       handlers.deleteWorkoutLog(btn.dataset.deleteLog, selectedDate, btn.dataset.deleteEx);
+    });
+  });
+
+  container.querySelectorAll("[data-edit-ex]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = `${selectedDate}:${btn.dataset.editEx}`;
+      delete drafts[key];
+      editingCards.add(key);
+      renderWorkoutView(state, handlers);
+    });
+  });
+
+  container.querySelectorAll("[data-cancel-edit-ex]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = `${selectedDate}:${btn.dataset.cancelEditEx}`;
+      editingCards.delete(key);
+      delete drafts[key];
+      renderWorkoutView(state, handlers);
     });
   });
 

@@ -144,6 +144,24 @@ export const ACHIEVEMENT_DEFS = [
     icon: "▦"
   },
   {
+    key: "streak_7",
+    title: "Week Warrior",
+    description: "Reached a 7-day push-up streak (≤2 rest days/week allowed).",
+    icon: "7d"
+  },
+  {
+    key: "streak_14",
+    title: "Two-Week Groove",
+    description: "Reached a 14-day push-up streak.",
+    icon: "14d"
+  },
+  {
+    key: "strength_10",
+    title: "Ten Strong",
+    description: "Completed 10 official strength sessions.",
+    icon: "10×"
+  },
+  {
     key: "first_month",
     title: "30 Days Strong",
     description: "Logged official activity on 30 different days in 2027.",
@@ -162,10 +180,52 @@ export const ACHIEVEMENT_DEFS = [
     icon: "◈"
   },
   {
+    key: "strength_streak_4",
+    title: "Monthly Iron",
+    description: "Completed 4 consecutive weeks with 3+ strength sessions.",
+    icon: "4w"
+  },
+  {
+    key: "strength_25",
+    title: "Quarter-Century Iron",
+    description: "Completed 25 official strength sessions.",
+    icon: "25×"
+  },
+  {
+    key: "improvement_25",
+    title: "Rising Tide",
+    description: "Reached +25% average verified improvement across core exercises.",
+    icon: "+25%"
+  },
+  {
+    key: "active_60",
+    title: "Two Months In",
+    description: "Showed up on 60 official days in 2027.",
+    icon: "60"
+  },
+  {
+    key: "strength_50",
+    title: "Fifty Sessions",
+    description: "Completed 50 official strength sessions.",
+    icon: "50×"
+  },
+  {
     key: "century_club",
     title: "Century Club",
     description: "Showed up on 100 official days in 2027.",
     icon: "100"
+  },
+  {
+    key: "improvement_50",
+    title: "Breakthrough",
+    description: "Reached +50% average verified improvement across core exercises.",
+    icon: "+50%"
+  },
+  {
+    key: "halfway_hero",
+    title: "Halfway Hero",
+    description: "Showed up on 180 official days in 2027.",
+    icon: "180"
   },
   {
     key: "group_milestone",

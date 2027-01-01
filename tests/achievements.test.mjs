@@ -50,4 +50,66 @@ describe("achievements domain module", () => {
     assert.equal(badges.includes("century_club"), true);
     assert.equal(badges.includes("consistent_month"), false);
   });
+
+  it("unlocks day and streak milestones using best_* or current streak values", () => {
+    const fromBest = evaluateAchievements({
+      active_days: 60,
+      elapsed_days: 70,
+      consistency_pct: 70,
+      improvement_pct: 0,
+      pushup_streak: 0,
+      best_pushup_streak: 14,
+      strength_week_streak: 1,
+      best_strength_week_streak: 4,
+      has_full_week: false
+    });
+    assert.equal(fromBest.includes("streak_7"), true);
+    assert.equal(fromBest.includes("streak_14"), true);
+    assert.equal(fromBest.includes("strength_streak_4"), true);
+    assert.equal(fromBest.includes("active_60"), true);
+    assert.equal(fromBest.includes("halfway_hero"), false);
+
+    const fromCurrent = evaluateAchievements({
+      active_days: 180,
+      elapsed_days: 185,
+      consistency_pct: 80,
+      improvement_pct: 0,
+      pushup_streak: 7,
+      strength_week_streak: 4,
+      has_full_week: false
+    });
+    assert.equal(fromCurrent.includes("streak_7"), true);
+    assert.equal(fromCurrent.includes("streak_14"), false);
+    assert.equal(fromCurrent.includes("strength_streak_4"), true);
+    assert.equal(fromCurrent.includes("halfway_hero"), true);
+  });
+
+  it("unlocks session and improvement milestones at exact thresholds", () => {
+    const badges = evaluateAchievements({
+      active_days: 50,
+      elapsed_days: 60,
+      consistency_pct: 75,
+      completed_strength_sessions: 50,
+      improvement_pct: 50,
+      has_full_week: false
+    });
+    assert.equal(badges.includes("strength_10"), true);
+    assert.equal(badges.includes("strength_25"), true);
+    assert.equal(badges.includes("strength_50"), true);
+    assert.equal(badges.includes("improvement_25"), true);
+    assert.equal(badges.includes("improvement_50"), true);
+
+    const partial = evaluateAchievements({
+      active_days: 12,
+      elapsed_days: 20,
+      consistency_pct: 60,
+      completed_strength_sessions: 10,
+      improvement_pct: 25,
+      has_full_week: false
+    });
+    assert.equal(partial.includes("strength_10"), true);
+    assert.equal(partial.includes("strength_25"), false);
+    assert.equal(partial.includes("improvement_25"), true);
+    assert.equal(partial.includes("improvement_50"), false);
+  });
 });

@@ -10,7 +10,13 @@ export function evaluateAchievements(userStats, groupSummary = null) {
   const unlocked = new Set();
   if (!userStats) return [];
 
-  if ((userStats.active_days || 0) >= 1) {
+  const activeDays = userStats.active_days || 0;
+  const bestPushupStreak = Math.max(userStats.best_pushup_streak || 0, userStats.pushup_streak || 0);
+  const bestStrengthStreak = Math.max(userStats.best_strength_week_streak || 0, userStats.strength_week_streak || 0);
+  const strengthSessions = userStats.completed_strength_sessions || 0;
+  const improvementPct = userStats.improvement_pct || 0;
+
+  if (activeDays >= 1) {
     unlocked.add("first_workout");
   }
 
@@ -18,11 +24,23 @@ export function evaluateAchievements(userStats, groupSummary = null) {
     unlocked.add("first_full_week");
   }
 
-  if ((userStats.active_days || 0) >= 30) {
+  if (bestPushupStreak >= 7) {
+    unlocked.add("streak_7");
+  }
+
+  if (bestPushupStreak >= 14) {
+    unlocked.add("streak_14");
+  }
+
+  if (strengthSessions >= 10) {
+    unlocked.add("strength_10");
+  }
+
+  if (activeDays >= 30) {
     unlocked.add("first_month");
   }
 
-  if ((userStats.improvement_pct || 0) > 0) {
+  if (improvementPct > 0) {
     unlocked.add("personal_best");
   }
 
@@ -30,8 +48,36 @@ export function evaluateAchievements(userStats, groupSummary = null) {
     unlocked.add("consistent_month");
   }
 
-  if ((userStats.active_days || 0) >= 100) {
+  if (bestStrengthStreak >= 4) {
+    unlocked.add("strength_streak_4");
+  }
+
+  if (strengthSessions >= 25) {
+    unlocked.add("strength_25");
+  }
+
+  if (improvementPct >= 25) {
+    unlocked.add("improvement_25");
+  }
+
+  if (activeDays >= 60) {
+    unlocked.add("active_60");
+  }
+
+  if (strengthSessions >= 50) {
+    unlocked.add("strength_50");
+  }
+
+  if (activeDays >= 100) {
     unlocked.add("century_club");
+  }
+
+  if (improvementPct >= 50) {
+    unlocked.add("improvement_50");
+  }
+
+  if (activeDays >= 180) {
+    unlocked.add("halfway_hero");
   }
 
   if (groupSummary) {

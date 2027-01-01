@@ -31,14 +31,40 @@ describe("stats domain module", () => {
     ];
     const statsOk = computeUserStats({ targets, logs, joinedDate: "2027-01-04", asOfDate: "2027-01-07" });
     assert.equal(statsOk.pushup_streak, 4);
+    assert.equal(statsOk.best_pushup_streak, 4);
 
-    // Add a 3rd rest day in same ISO week (chronological 3rd rest resets streak to 0)
+    // Add a 3rd rest day in same ISO week (chronological 3rd rest resets streak to 0, best stays 4)
     const logs3Rest = [
       ...logs,
       { log_date: "2027-01-08", exercise_key: "pushups", status: "rest", target_value_at_log: 5, total_volume: 0, is_practice: false }
     ];
     const statsBroken = computeUserStats({ targets, logs: logs3Rest, joinedDate: "2027-01-04", asOfDate: "2027-01-08" });
     assert.equal(statsBroken.pushup_streak, 0);
+    assert.equal(statsBroken.best_pushup_streak, 4);
+  });
+
+  it("tracks best_strength_week_streak even after a subsequent missed week", () => {
+    const logs = [
+      // Week 1 (2027-01-04..2027-01-10): 3 sessions
+      { log_date: "2027-01-04", exercise_key: "pullups", status: "completed", target_value_at_log: 2, total_volume: 6, is_practice: false },
+      { log_date: "2027-01-06", exercise_key: "pullups", status: "completed", target_value_at_log: 2, total_volume: 6, is_practice: false },
+      { log_date: "2027-01-08", exercise_key: "pullups", status: "completed", target_value_at_log: 2, total_volume: 6, is_practice: false },
+      // Week 2 (2027-01-11..2027-01-17): 3 sessions
+      { log_date: "2027-01-11", exercise_key: "dips", status: "completed", target_value_at_log: 4, total_volume: 12, is_practice: false },
+      { log_date: "2027-01-13", exercise_key: "dips", status: "completed", target_value_at_log: 4, total_volume: 12, is_practice: false },
+      { log_date: "2027-01-15", exercise_key: "dips", status: "completed", target_value_at_log: 4, total_volume: 12, is_practice: false },
+      // Week 3 (2027-01-18..2027-01-24): only 1 session
+      { log_date: "2027-01-18", exercise_key: "plank", status: "completed", target_value_at_log: 30, total_volume: 90, is_practice: false }
+    ];
+    // During Week 3, prior 2 completed weeks keep current streak alive (2)
+    const duringWeek3 = computeUserStats({ targets, logs, joinedDate: "2027-01-04", asOfDate: "2027-01-24" });
+    assert.equal(duringWeek3.strength_week_streak, 2);
+    assert.equal(duringWeek3.best_strength_week_streak, 2);
+
+    // By Week 4, missed Week 3 breaks current streak (0) while best stays 2
+    const inWeek4 = computeUserStats({ targets, logs, joinedDate: "2027-01-04", asOfDate: "2027-01-31" });
+    assert.equal(inWeek4.strength_week_streak, 0);
+    assert.equal(inWeek4.best_strength_week_streak, 2);
   });
 
   it("computes verified improvement % ignoring uncompleted target inflation", () => {

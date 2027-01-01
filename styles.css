@@ -860,18 +860,48 @@ h1 em {
   margin-top: 2px;
 }
 
+.week-day.strength small {
+  color: var(--blue);
+}
+
+.week-day-indicators {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 8px;
+  min-height: 16px;
+}
+
 .week-day .day-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #617369;
-  display: block;
-  margin: 8px auto 0;
+  display: inline-block;
+  flex-shrink: 0;
 }
 
-.week-day.strength .day-dot { background: var(--green); }
-.week-day.logged { border-color: #3f7a57; }
-.week-day.logged .day-dot { background: #a8f0c3; }
+.week-day.strength .day-dot { background: var(--blue); }
+.week-day.logged {
+  border-color: #3f7a57;
+  background: rgba(47, 91, 68, 0.28);
+}
+
+.day-logged-badge {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #0c1f16;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
 .week-day.today {
   outline: 1.5px solid var(--green);
   background: #233b2e;
@@ -894,9 +924,22 @@ h1 em {
   margin-right: 6px;
 }
 
-.legend-strength { background: var(--green); }
-.legend-recovery { background: #6b7d73; }
-.legend-logged { background: #a8f0c3; }
+.legend-strength { background: var(--blue); }
+.legend-recovery { background: #617369; }
+.legend-logged-badge {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #0c1f16;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  line-height: 1;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
 
 /* Profile Summary Stats */
 .profile-summary {
@@ -1157,6 +1200,69 @@ h1 em {
   flex-wrap: wrap;
 }
 
+.logger-card.compact {
+  padding: 15px 18px;
+}
+
+.logger-head.compact-head {
+  margin-bottom: 10px;
+}
+
+.logger-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.logger-summary-sets {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.logger-summary-total {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.logger-summary-muted {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.logger-summary-feel {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--text-soft);
+}
+
+.logger-summary-feel.pain {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.logger-summary-note {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--text-soft);
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+}
+
 /* ----------------------------------------------------------------------------
    Progress & Charts View
    ---------------------------------------------------------------------------- */
@@ -1393,14 +1499,17 @@ h1 em {
 }
 
 .badge-icon {
-  width: 34px;
+  min-width: 36px;
+  width: fit-content;
   height: 34px;
+  padding: 0 8px;
   border-radius: 9px;
   background: var(--bg-elev);
   color: var(--green);
   display: grid;
   place-items: center;
   font-weight: 800;
+  font-size: 13px;
   margin-bottom: 8px;
 }
 
@@ -1951,6 +2060,9 @@ footer {
   .onboarding-card {
     padding: 20px 16px;
   }
+  .logger-card.compact {
+    padding: 14px;
+  }
   .week-strip {
     gap: 4px;
   }
@@ -2029,8 +2141,19 @@ footer {
   .week-day strong {
     font-size: 10.5px;
   }
-  .week-day .day-dot {
+  .week-day-indicators {
+    gap: 3px;
     margin-top: 6px;
+    min-height: 14px;
+  }
+  .week-day .day-dot {
+    width: 6px;
+    height: 6px;
+  }
+  .day-logged-badge {
+    width: 13px;
+    height: 13px;
+    font-size: 9px;
   }
 }
 

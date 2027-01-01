@@ -114,7 +114,9 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
       improvement_pct,
       verified_max_by_exercise: verifiedMaxByExercise,
       pushup_streak: 0,
+      best_pushup_streak: 0,
       strength_week_streak: 0,
+      best_strength_week_streak: 0,
       has_full_week: false,
       total_pushups,
       total_pullups,
@@ -233,6 +235,20 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
     pushup_streak += 1;
   }
 
+  let best_pushup_streak = 0;
+  let runningPushupStreak = 0;
+  for (let d = effectiveStart; d <= effectiveAsOf; d = addDays(d, 1)) {
+    const entry = pushupByDate.get(d);
+    if (!entry || entry.status === "skipped" || (entry.status === "rest" && (restOrderByDate.get(d) || 0) > MAX_REST_DAYS_PER_WEEK)) {
+      runningPushupStreak = 0;
+    } else {
+      runningPushupStreak += 1;
+      if (runningPushupStreak > best_pushup_streak) {
+        best_pushup_streak = runningPushupStreak;
+      }
+    }
+  }
+
   // Strength week streak (>=3 sessions in week)
   let strength_week_streak = 0;
   const currentWk = getWeekBounds(effectiveAsOf);
@@ -246,6 +262,20 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
     strength_week_streak += 1;
   }
 
+  let best_strength_week_streak = 0;
+  let runningStrengthStreak = 0;
+  for (let wkMon = startWkMonday; wkMon <= currentWk.start; wkMon = addDays(wkMon, 7)) {
+    const wkKey = getIsoWeekKey(wkMon);
+    if ((strengthSessionsByWeek.get(wkKey) || 0) >= STRENGTH_SESSIONS_PER_WEEK) {
+      runningStrengthStreak += 1;
+      if (runningStrengthStreak > best_strength_week_streak) {
+        best_strength_week_streak = runningStrengthStreak;
+      }
+    } else {
+      runningStrengthStreak = 0;
+    }
+  }
+
   return {
     elapsed_days,
     active_days: activeDates.size,
@@ -253,7 +283,9 @@ export function computeUserStats({ targets, logs, joinedDate = CHALLENGE_START, 
     improvement_pct,
     verified_max_by_exercise: verifiedMaxByExercise,
     pushup_streak,
+    best_pushup_streak,
     strength_week_streak,
+    best_strength_week_streak,
     has_full_week,
     total_pushups,
     total_pullups,

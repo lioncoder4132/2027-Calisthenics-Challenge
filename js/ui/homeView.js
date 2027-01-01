@@ -109,10 +109,13 @@ export function renderHomeView(state, handlers) {
       (l) => l.log_date === dateStr && (l.status === "completed" || l.status === "reduced" || l.status === "rest")
     );
     return `
-      <div class="week-day ${isStrength ? "strength" : ""} ${hasLog ? "logged" : ""} ${isToday ? "today" : ""}">
+      <div class="week-day ${isStrength ? "strength" : ""} ${hasLog ? "logged" : ""} ${isToday ? "today" : ""}" title="${day.full} · ${isStrength ? "Strength day" : "Recovery day"}${hasLog ? " · Logged" : ""}">
         <strong>${day.short}</strong>
         <small>${isStrength ? "Strength" : "Recovery"}</small>
-        <i class="day-dot"></i>
+        <div class="week-day-indicators">
+          <i class="day-dot" aria-hidden="true"></i>
+          ${hasLog ? `<span class="day-logged-badge" title="Logged" aria-label="Logged">✓</span>` : ""}
+        </div>
       </div>`;
   }).join("");
 
@@ -309,7 +312,7 @@ export function renderHomeView(state, handlers) {
         <div class="schedule-legend">
           <span><i class="legend-strength"></i> Strength day</span>
           <span><i class="legend-recovery"></i> Recovery / optional</span>
-          <span><i class="legend-logged"></i> Logged</span>
+          <span><span class="legend-logged-badge" aria-hidden="true">✓</span> Logged</span>
         </div>
       </section>
 
